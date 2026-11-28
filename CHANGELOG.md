@@ -2,6 +2,12 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.14.1] - 2026-11-28
+
+- **Manutenção de segurança e alinhamento de release (`v0.14.1`):**
+  - Verificação de dependências (`bun audit fix`): o único aviso moderado restante (`minimatch` via `eslint` / `typescript-eslint`) restringe-se a `devDependencies` (ferramentas de lint em desenvolvimento, ausentes do bundle estático gerado em `dist/`) e aguarda faixa `^11` nos pacotes upstream.
+  - Versão alinhada com o release `v0.14.1` do backend.
+
 ## [0.14.0] - 2026-11-28
 
 - **Contas Pessoais (CPF) & Onboarding Unificado:**
