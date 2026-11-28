@@ -2,6 +2,10 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.14.2] - 2026-11-28
+
+- Versão alinhada com o release `v0.14.2` do backend (sincronização do Nginx de produção e hardening de PDF). Headers de segurança do domínio `pfm.derikdev.cloud` verificados em produção (CSP, HSTS, `X-Frame-Options`, `Permissions-Policy`, `Referrer-Policy`, `nosniff`).
+
 ## [0.14.1] - 2026-11-28
 
 - **Manutenção de segurança e alinhamento de release (`v0.14.1`):**
