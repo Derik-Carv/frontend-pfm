@@ -5,6 +5,7 @@ import {
   listBranches,
   createBranch,
   updateBranchCompany,
+  updateMyCompanySettings,
   getCompanyUsers,
   createCompanyUser,
   updateCompanyUser,
@@ -69,6 +70,7 @@ export function CompanyManagementPanel({
   const [userRoleInput, setUserRoleInput] = useState<CompanyRoleOption>('manager')
   const [userCompanyInput, setUserCompanyInput] = useState('')
   const [isSavingUser, setIsSavingUser] = useState(false)
+  const [isUpdatingSettings, setIsUpdatingSettings] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -283,6 +285,46 @@ export function CompanyManagementPanel({
           )}
         </div>
       </header>
+
+      {motherCompany && (
+        <div className="company-mgmt-card company-mgmt-settings-bar">
+          <div>
+            <strong>Códigos Manuais (Financeiro &amp; Integração ERP)</strong>
+            <p className="company-mgmt-settings-hint">
+              Por padrão, centros de custo (ex.: CC-01) e categorias são numerados automaticamente. Habilite se quiser informar códigos próprios para manter controle com outro sistema.
+            </p>
+          </div>
+          <button
+            type="button"
+            className={motherCompany.allowManualFinanceCodes ? 'management-primary' : 'management-secondary'}
+            disabled={isUpdatingSettings}
+            onClick={() => {
+              const targetCompany = accessibleCompanies.find((c) => !c.motherId) ?? motherCompany
+              if (!targetCompany) return
+              setIsUpdatingSettings(true)
+              setError('')
+              setNotice('')
+              const nextVal = !targetCompany.allowManualFinanceCodes
+              void updateMyCompanySettings(token, { allowManualFinanceCodes: nextVal })
+                .then((res) => {
+                  setMotherCompany(res.company)
+                  setNotice(
+                    nextVal
+                      ? 'Códigos manuais habilitados no módulo Financeiro.'
+                      : 'Geração automática de códigos financeiros ativada.',
+                  )
+                  onCompanyChanged()
+                })
+                .catch((err) => {
+                  setError(err instanceof Error ? err.message : 'Não foi possível atualizar a preferência.')
+                })
+                .finally(() => setIsUpdatingSettings(false))
+            }}
+          >
+            {motherCompany.allowManualFinanceCodes ? 'Códigos Manuais: Ativo ✓' : 'Habilitar Código Manual'}
+          </button>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="management-loading">Carregando estrutura da empresa...</div>

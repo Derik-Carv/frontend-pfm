@@ -16,7 +16,10 @@ import './CompanySelector.css'
 type CompanySelectorProps = {
   token: string
   role?: string
+  refreshKey?: number
   onTenantChanged: () => void
+  onAccountTypeChange?: (accountType: 'business' | 'personal') => void
+  onAllowManualCodesChange?: (allow: boolean) => void
   onLogout: () => void
 }
 
@@ -30,7 +33,10 @@ const setModalSuccess = (msg: string) => {
 export function CompanySelector({
   token,
   role = '',
+  refreshKey = 0,
   onTenantChanged,
+  onAccountTypeChange,
+  onAllowManualCodesChange,
   onLogout,
 }: CompanySelectorProps) {
   const [data, setData] = useState<CompaniesMeResponse | null>(null)
@@ -39,10 +45,20 @@ export function CompanySelector({
   const [isSaving, setIsSaving] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const onTenantChangedRef = useRef(onTenantChanged)
+  const onAccountTypeChangeRef = useRef(onAccountTypeChange)
+  const onAllowManualCodesChangeRef = useRef(onAllowManualCodesChange)
 
   useEffect(() => {
     onTenantChangedRef.current = onTenantChanged
   }, [onTenantChanged])
+
+  useEffect(() => {
+    onAccountTypeChangeRef.current = onAccountTypeChange
+  }, [onAccountTypeChange])
+
+  useEffect(() => {
+    onAllowManualCodesChangeRef.current = onAllowManualCodesChange
+  }, [onAllowManualCodesChange])
 
   const selectedCompanyId = getSelectedCompanyId()
   const viewScope = getViewScope()
@@ -70,10 +86,17 @@ export function CompanySelector({
 
         // Se ainda não houver empresa selecionada válida no localStorage, inicializa com a ativa do backend
         const storedCompanyId = getSelectedCompanyId()
-        const isValidSelection = Boolean(storedCompanyId && response.companies.some((c) => c.id === storedCompanyId))
-        if (!isValidSelection && response.activeCompanyId) {
+        const matchedCompany = response.companies.find((c) => c.id === storedCompanyId)
+        const activeCompany = matchedCompany || response.companies[0]
+        const resolvedAccountType: 'business' | 'personal' =
+          activeCompany?.accountType === 'personal' ? 'personal' : 'business'
+        onAccountTypeChangeRef.current?.(resolvedAccountType)
+        onAllowManualCodesChangeRef.current?.(Boolean(activeCompany?.allowManualFinanceCodes))
+        if (!matchedCompany && response.activeCompanyId) {
           setTenantContext(response.activeCompanyId, 'single')
           onTenantChangedRef.current()
+        } else if (resolvedAccountType === 'personal' && getViewScope() === 'consolidated' && activeCompany) {
+          setTenantContext(activeCompany.id, 'single')
         }
       } catch (err) {
         if (err instanceof Error && 'status' in err && err.status === 401) {
@@ -86,27 +109,30 @@ export function CompanySelector({
     return () => {
       active = false
     }
-  }, [token, onLogout])
+  }, [token, onLogout, refreshKey])
 
   const motherCompany = data?.companies.find((c) => !c.motherId) || data?.companies[0]
-  const isMotherUser = data?.isMother ?? Boolean(motherCompany && !motherCompany.motherId)
-  const canCreateBranch = role === 'company_admin' && isMotherUser
+  const currentSelectedCompany = data?.companies.find((c) => c.id === selectedCompanyId) || motherCompany
+  const isPersonalAccount = currentSelectedCompany?.accountType === 'personal'
+  const isMotherUser = (data?.isMother ?? Boolean(motherCompany && !motherCompany.motherId)) && !isPersonalAccount
+  const canCreateBranch = role === 'company_admin' && isMotherUser && !isPersonalAccount
 
   // Nome exibido no botão do seletor
   let currentLabel = 'Carregando unidades...'
   let currentIcon = '🏢'
 
-  if (viewScope === 'consolidated') {
+  if (viewScope === 'consolidated' && !isPersonalAccount) {
     currentLabel = 'Todas as Unidades (Consolidado)'
     currentIcon = '🌐'
   } else if (data) {
-    const current = data.companies.find((c) => c.id === selectedCompanyId)
-    if (current) {
-      currentLabel = current.tradeName || current.registeredCompanyName
-      currentIcon = current.motherId ? '📍' : '🏢'
-    } else if (motherCompany) {
-      currentLabel = motherCompany.tradeName || motherCompany.registeredCompanyName
-      currentIcon = '🏢'
+    if (currentSelectedCompany) {
+      currentLabel = currentSelectedCompany.tradeName || currentSelectedCompany.registeredCompanyName
+      currentIcon =
+        currentSelectedCompany.accountType === 'personal'
+          ? '👤'
+          : currentSelectedCompany.motherId
+            ? '📍'
+            : '🏢'
     }
   }
 
@@ -119,6 +145,8 @@ export function CompanySelector({
 
   function handleSelectCompany(company: Company) {
     setTenantContext(company.id, 'single')
+    onAccountTypeChangeRef.current?.(company.accountType === 'personal' ? 'personal' : 'business')
+    onAllowManualCodesChangeRef.current?.(Boolean(company.allowManualFinanceCodes))
     setIsOpen(false)
     onTenantChanged()
   }
@@ -173,7 +201,9 @@ export function CompanySelector({
 
       {isOpen && data && (
         <div className="company-dropdown-menu" role="listbox">
-          <div className="company-dropdown-header">Escopo de Operação</div>
+          <div className="company-dropdown-header">
+            {isPersonalAccount ? 'Conta Pessoal' : 'Escopo de Operação'}
+          </div>
 
           <div className="company-dropdown-list">
             {isMotherUser && (
@@ -194,6 +224,7 @@ export function CompanySelector({
 
             {data.companies.map((company) => {
               const isSelected = viewScope === 'single' && selectedCompanyId === company.id
+              const isPersonal = company.accountType === 'personal'
               const isMother = !company.motherId
               return (
                 <button
@@ -204,12 +235,14 @@ export function CompanySelector({
                 >
                   <div className="company-dropdown-item-info">
                     <span className="company-dropdown-item-title">
-                      <span>{isMother ? '🏢' : '📍'}</span>
+                      <span>{isPersonal ? '👤' : isMother ? '🏢' : '📍'}</span>
                       {company.tradeName || company.registeredCompanyName}
                     </span>
                     {company.cnpj && (
                       <span className="company-dropdown-item-cnpj">
-                        CNPJ: {company.cnpj} {isMother ? '(Matriz)' : '(Filial)'}
+                        {isPersonal
+                          ? `CPF: ${company.cnpj} (Uso Pessoal)`
+                          : `CNPJ: ${company.cnpj} ${isMother ? '(Matriz)' : '(Filial)'}`}
                       </span>
                     )}
                   </div>

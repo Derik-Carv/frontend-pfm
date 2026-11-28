@@ -12,9 +12,10 @@ type Screen = 'login' | 'register' | 'forgot' | 'presentation'
 type Theme = 'dark' | 'light'
 
 type CompanyRequestDraft = {
-  registeredCompanyName: string
-  tradeName: string
-  cnpj: string
+  accountType: 'business' | 'personal'
+  registeredCompanyName?: string
+  tradeName?: string
+  cnpj?: string
   phone?: string
   adminName: string
   adminSurname: string
@@ -27,8 +28,11 @@ type CompanyRequestDraft = {
 
 type CompanyRequestResponse = {
   message: string
+  autoApproved?: boolean
+  username?: string
   request: {
     id: string
+    accountType?: 'business' | 'personal'
     tradeName: string
     adminEmail: string
     status: string
@@ -70,7 +74,8 @@ function App() {
     }
   }, [])
 
-  // Fluxo de solicitação de empresa em 2 etapas (dados -> código OTP no e-mail do admin)
+  // Fluxo de cadastro (empresa CNPJ ou conta pessoal CPF) em 2 etapas (dados -> código OTP no e-mail)
+  const [registerAccountType, setRegisterAccountType] = useState<'business' | 'personal'>('business')
   const [registerStep, setRegisterStep] = useState<'form' | 'code'>('form')
   const [companyDraft, setCompanyDraft] = useState<CompanyRequestDraft | null>(null)
   const [registerCode, setRegisterCode] = useState('')
@@ -147,6 +152,9 @@ function App() {
 
     const formData = new FormData(event.currentTarget)
     const phoneVal = String(formData.get('phone') ?? '').trim()
+    const registeredCompanyNameVal = String(formData.get('registeredCompanyName') ?? '').trim()
+    const tradeNameVal = String(formData.get('tradeName') ?? '').trim()
+    const cnpjVal = String(formData.get('cnpj') ?? '').trim()
     const acceptedLegal = formData.get('acceptedLegal') === 'on'
     if (!acceptedLegal) {
       setIsLoading(false)
@@ -154,9 +162,10 @@ function App() {
       return
     }
     const draft: CompanyRequestDraft = {
-      registeredCompanyName: String(formData.get('registeredCompanyName') ?? '').trim(),
-      tradeName: String(formData.get('tradeName') ?? '').trim(),
-      cnpj: String(formData.get('cnpj') ?? '').trim(),
+      accountType: registerAccountType,
+      ...(registeredCompanyNameVal ? { registeredCompanyName: registeredCompanyNameVal } : {}),
+      ...(tradeNameVal ? { tradeName: tradeNameVal } : {}),
+      ...(cnpjVal ? { cnpj: cnpjVal } : {}),
       ...(phoneVal ? { phone: phoneVal } : {}),
       adminName: String(formData.get('adminName') ?? '').trim(),
       adminSurname: String(formData.get('adminSurname') ?? '').trim(),
@@ -170,11 +179,21 @@ function App() {
     try {
       await apiRequest<{ message: string; expiresInMinutes: number }>('/public/company-requests/request-code', {
         method: 'POST',
-        body: JSON.stringify({
-          email: draft.adminEmail,
-          cnpj: draft.cnpj,
-          name: draft.adminName,
-        }),
+        body: JSON.stringify(
+          registerAccountType === 'personal'
+            ? {
+                accountType: 'personal',
+                email: draft.adminEmail,
+                cpf: draft.adminCpf,
+                name: draft.adminName,
+              }
+            : {
+                accountType: 'business',
+                email: draft.adminEmail,
+                cnpj: draft.cnpj,
+                name: draft.adminName,
+              },
+        ),
       })
       setCompanyDraft(draft)
       setRegisterCode('')
@@ -197,11 +216,21 @@ function App() {
     try {
       await apiRequest<{ message: string; expiresInMinutes: number }>('/public/company-requests/request-code', {
         method: 'POST',
-        body: JSON.stringify({
-          email: companyDraft.adminEmail,
-          cnpj: companyDraft.cnpj,
-          name: companyDraft.adminName,
-        }),
+        body: JSON.stringify(
+          companyDraft.accountType === 'personal'
+            ? {
+                accountType: 'personal',
+                email: companyDraft.adminEmail,
+                cpf: companyDraft.adminCpf,
+                name: companyDraft.adminName,
+              }
+            : {
+                accountType: 'business',
+                email: companyDraft.adminEmail,
+                cnpj: companyDraft.cnpj,
+                name: companyDraft.adminName,
+              },
+        ),
       })
       showMessage(`Novo código enviado para ${companyDraft.adminEmail}.`)
     } catch (error) {
@@ -221,16 +250,21 @@ function App() {
     showMessage('')
 
     try {
-      await apiRequest<CompanyRequestResponse>('/public/company-requests', {
+      const response = await apiRequest<CompanyRequestResponse>('/public/company-requests', {
         method: 'POST',
         body: JSON.stringify({ ...companyDraft, code: registerCode.trim() }),
       })
-      setUsername(companyDraft.adminEmail)
+      setUsername(response.username || companyDraft.adminEmail)
+      const isPersonal = companyDraft.accountType === 'personal' || response.autoApproved
       setCompanyDraft(null)
       setRegisterCode('')
       setRegisterStep('form')
       setScreen('login')
-      showMessage('Solicitação enviada! Seu cadastro está aguardando aprovação do administrador da plataforma. Você receberá um e-mail assim que for aprovado.')
+      showMessage(
+        isPersonal
+          ? 'Conta pessoal criada e ativada com sucesso! Já pode fazer login com seu e-mail e senha.'
+          : 'Solicitação enviada! Seu cadastro está aguardando aprovação do administrador da plataforma. Você receberá um e-mail assim que for aprovado.',
+      )
     } catch (error) {
       showMessage(
         error instanceof Error ? error.message : 'Não foi possível validar o código ou enviar a solicitação.',
@@ -431,21 +465,29 @@ function App() {
   const headingEyebrow = screen === 'login'
     ? 'BEM-VINDO DE VOLTA'
     : screen === 'register'
-      ? (registerStep === 'form' ? 'SOLICITAÇÃO EMPRESARIAL' : 'CONFIRMAÇÃO POR E-MAIL')
+      ? (registerStep === 'form'
+          ? (registerAccountType === 'personal' ? 'CONTA PESSOAL (CPF)' : 'SOLICITAÇÃO EMPRESARIAL (CNPJ)')
+          : 'CONFIRMAÇÃO POR E-MAIL')
       : 'RECUPERAÇÃO DE ACESSO'
 
   const headingTitle = screen === 'login'
     ? 'Entre na sua conta'
     : screen === 'register'
-      ? (registerStep === 'form' ? 'Solicitar cadastro' : 'Valide seu e-mail')
+      ? (registerStep === 'form'
+          ? (registerAccountType === 'personal' ? 'Criar conta pessoal' : 'Solicitar cadastro')
+          : 'Valide seu e-mail')
       : 'Redefinir senha'
 
   const headingSubtitle = screen === 'login'
     ? 'Acesse seu espaço financeiro.'
     : screen === 'register'
       ? (registerStep === 'form'
-          ? 'Cadastre os dados da sua empresa e do administrador responsável. O acesso é liberado após aprovação do Admin SaaS.'
-          : `Digite o código enviado para ${companyDraft?.adminEmail || 'seu e-mail'} para enviar a solicitação.`)
+          ? (registerAccountType === 'personal'
+              ? 'Gerencie seus gastos pessoais e serviços informais com seu CPF. Acesso liberado na hora após validar o e-mail.'
+              : 'Cadastre os dados da sua empresa e do administrador responsável. O acesso é liberado após aprovação do Admin SaaS.')
+          : (companyDraft?.accountType === 'personal'
+              ? `Digite o código enviado para ${companyDraft?.adminEmail || 'seu e-mail'} para ativar sua conta pessoal.`
+              : `Digite o código enviado para ${companyDraft?.adminEmail || 'seu e-mail'} para enviar a solicitação.`))
       : (forgotStep === 'email'
           ? 'Informe seu e-mail cadastrado para receber o código de recuperação.'
           : `Digite o código enviado para ${forgotEmail} e escolha a nova senha.`)
@@ -617,30 +659,72 @@ function App() {
               ) : screen === 'register' ? (
                 registerStep === 'form' ? (
                   <form className="auth-form register-form" onSubmit={handleRequestCompanyCode}>
-                    <p className="auth-section-caption">Dados da Empresa</p>
-                    <label htmlFor="req-registered-name">Razão Social *</label>
-                    <input
-                      defaultValue={companyDraft?.registeredCompanyName ?? ''}
-                      id="req-registered-name"
-                      minLength={2}
-                      name="registeredCompanyName"
-                      placeholder="Ex.: Empresa Alpha Serviços LTDA"
-                      required
-                    />
-                    <div className="field-row">
-                      <div className="field-group">
-                        <label htmlFor="req-trade-name">Nome Fantasia *</label>
-                        <input defaultValue={companyDraft?.tradeName ?? ''} id="req-trade-name" minLength={2} name="tradeName" placeholder="Ex.: Alpha Serviços" required />
-                      </div>
-                      <div className="field-group">
-                        <label htmlFor="req-cnpj">CNPJ *</label>
-                        <input defaultValue={companyDraft?.cnpj ?? ''} id="req-cnpj" maxLength={18} name="cnpj" placeholder="00.000.000/0000-00" required />
-                      </div>
+                    <div className="account-type-switch" role="group" aria-label="Tipo de conta">
+                      <button
+                        aria-pressed={registerAccountType === 'business'}
+                        className={`account-type-btn ${registerAccountType === 'business' ? 'is-active' : ''}`}
+                        onClick={() => {
+                          setRegisterAccountType('business')
+                          setCompanyDraft(null)
+                        }}
+                        type="button"
+                      >
+                        Empresa (CNPJ)
+                      </button>
+                      <button
+                        aria-pressed={registerAccountType === 'personal'}
+                        className={`account-type-btn ${registerAccountType === 'personal' ? 'is-active' : ''}`}
+                        onClick={() => {
+                          setRegisterAccountType('personal')
+                          setCompanyDraft(null)
+                        }}
+                        type="button"
+                      >
+                        Uso Pessoal (CPF)
+                      </button>
                     </div>
-                    <label htmlFor="req-phone">Telefone da Empresa (Opcional)</label>
-                    <input defaultValue={companyDraft?.phone ?? ''} id="req-phone" name="phone" placeholder="(11) 99999-9999" />
 
-                    <p className="auth-section-caption">Administrador Responsável</p>
+                    {registerAccountType === 'business' ? (
+                      <>
+                        <p className="auth-section-caption">Dados da Empresa</p>
+                        <label htmlFor="req-registered-name">Razão Social *</label>
+                        <input
+                          defaultValue={companyDraft?.registeredCompanyName ?? ''}
+                          id="req-registered-name"
+                          minLength={2}
+                          name="registeredCompanyName"
+                          placeholder="Ex.: Empresa Alpha Serviços LTDA"
+                          required
+                        />
+                        <div className="field-row">
+                          <div className="field-group">
+                            <label htmlFor="req-trade-name">Nome Fantasia *</label>
+                            <input defaultValue={companyDraft?.tradeName ?? ''} id="req-trade-name" minLength={2} name="tradeName" placeholder="Ex.: Alpha Serviços" required />
+                          </div>
+                          <div className="field-group">
+                            <label htmlFor="req-cnpj">CNPJ *</label>
+                            <input defaultValue={companyDraft?.cnpj ?? ''} id="req-cnpj" maxLength={18} name="cnpj" placeholder="00.000.000/0000-00" required />
+                          </div>
+                        </div>
+                        <label htmlFor="req-phone">Telefone da Empresa (Opcional)</label>
+                        <input defaultValue={companyDraft?.phone ?? ''} id="req-phone" name="phone" placeholder="(11) 99999-9999" />
+
+                        <p className="auth-section-caption">Administrador Responsável</p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="auth-section-caption">Seus Dados Pessoais</p>
+                        <label htmlFor="req-trade-name">Apelido do Espaço Financeiro (Opcional)</label>
+                        <input
+                          defaultValue={companyDraft?.tradeName ?? ''}
+                          id="req-trade-name"
+                          maxLength={200}
+                          minLength={2}
+                          name="tradeName"
+                          placeholder="Ex.: Minhas Finanças ou meu nome"
+                        />
+                      </>
+                    )}
                     <div className="field-row">
                       <div className="field-group">
                         <label htmlFor="req-admin-name">Nome *</label>
@@ -651,8 +735,18 @@ function App() {
                         <input autoComplete="family-name" defaultValue={companyDraft?.adminSurname ?? ''} id="req-admin-surname" minLength={2} name="adminSurname" required />
                       </div>
                     </div>
-                    <label htmlFor="req-admin-email">E-mail do Administrador *</label>
-                    <input autoComplete="email" defaultValue={companyDraft?.adminEmail ?? ''} id="req-admin-email" name="adminEmail" placeholder="admin@suaempresa.com" required type="email" />
+                    <label htmlFor="req-admin-email">
+                      {registerAccountType === 'personal' ? 'Seu E-mail *' : 'E-mail do Administrador *'}
+                    </label>
+                    <input
+                      autoComplete="email"
+                      defaultValue={companyDraft?.adminEmail ?? ''}
+                      id="req-admin-email"
+                      name="adminEmail"
+                      placeholder={registerAccountType === 'personal' ? 'voce@email.com' : 'admin@suaempresa.com'}
+                      required
+                      type="email"
+                    />
                     <div className="field-row">
                       <div className="field-group">
                         <label htmlFor="req-admin-cpf">CPF *</label>
@@ -698,7 +792,11 @@ function App() {
                       value={registerCode}
                     />
                     <button className="submit-button" disabled={isLoading} type="submit">
-                      {isLoading ? 'Enviando solicitação...' : 'Confirmar e enviar solicitação'}
+                      {isLoading
+                        ? 'Validando...'
+                        : companyDraft?.accountType === 'personal'
+                          ? 'Confirmar e ativar conta'
+                          : 'Confirmar e enviar solicitação'}
                       <span aria-hidden="true">→</span>
                     </button>
                     <div className="auth-secondary-actions">

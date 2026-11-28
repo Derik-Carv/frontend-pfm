@@ -5,6 +5,8 @@ export type Company = {
   registeredCompanyName: string
   tradeName: string
   cnpj?: string | null
+  accountType?: 'business' | 'personal'
+  allowManualFinanceCodes?: boolean
   email?: string | null
   phone?: string | null
   motherId?: string | null
@@ -14,6 +16,7 @@ export type Company = {
 export type CompaniesMeResponse = {
   message: string
   activeCompanyId?: string
+  accountType?: 'business' | 'personal'
   isMother: boolean
   isConsolidated: boolean
   companies: Company[]
@@ -49,6 +52,18 @@ export type UpdateCompanyPayload = {
   email?: string | null
   phone?: string | null
   active?: boolean
+  allowManualFinanceCodes?: boolean
+}
+
+export async function updateMyCompanySettings(
+  token: string,
+  payload: { allowManualFinanceCodes: boolean },
+): Promise<{ message: string; company: Company }> {
+  return apiRequest('/companies/me/settings', {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  })
 }
 
 export type CompanyUser = {

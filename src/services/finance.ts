@@ -303,7 +303,7 @@ export function listFinancialCategories(token: string) {
 
 export function createFinancialCategory(
   token: string,
-  body: { code: string; name: string; kind: CategoryKind; dreGroup?: string | null },
+  body: { code?: string; name: string; kind: CategoryKind; dreGroup?: string | null },
 ) {
   return apiRequest<{ message: string; category: FinancialCategory }>('/finance/categories', {
     method: 'POST',
@@ -320,7 +320,7 @@ export function listCostCenters(token: string) {
 
 export function createCostCenter(
   token: string,
-  body: { code: string; name: string },
+  body: { code?: string; name: string },
 ) {
   return apiRequest<{ message: string; costCenter: CostCenter }>('/finance/cost-centers', {
     method: 'POST',
@@ -391,7 +391,8 @@ export function createFinancialEntry(
     description: string
     documentNumber?: string | null
     notes?: string | null
-    clientId: string
+    clientId?: string | null
+    counterpartyName?: string | null
     categoryId: string
     costCenterId?: string | null
     competenceDate: string

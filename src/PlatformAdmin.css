@@ -316,6 +316,24 @@
   border: 1px solid var(--accent-border);
 }
 
+.platform-mother-badge.is-personal,
+.platform-type-badge.is-personal {
+  background: var(--surface-subtle);
+  color: var(--heading);
+  border-color: var(--border-strong);
+}
+
+.platform-type-badge {
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border: 1px solid var(--accent-border);
+}
+
 .platform-mother-names {
   display: flex;
   flex-direction: column;

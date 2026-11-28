@@ -219,10 +219,19 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
   const [selectedArea, setActiveArea] = useState<'overview' | 'services' | 'clients' | 'nf' | 'finance' | 'company' | 'admin' | 'privacy'>(
     isPlatformAdmin ? 'admin' : 'overview',
   )
-  const isOverviewLoading = !isPlatformAdmin && overviewLoadingState
+  const [accountType, setAccountType] = useState<'business' | 'personal' | null>(
+    isPlatformAdmin ? 'business' : null,
+  )
+  const [allowManualFinanceCodes, setAllowManualFinanceCodes] = useState(false)
+  const isPersonalAccount = accountType === 'personal'
+  const isOverviewLoading = !isPlatformAdmin && !isPersonalAccount && overviewLoadingState
   const activeArea = isPlatformAdmin
     ? (selectedArea === 'privacy' ? 'privacy' : 'admin')
-    : (selectedArea === 'admin' ? 'overview' : selectedArea)
+    : isPersonalAccount
+      ? (selectedArea === 'services' || selectedArea === 'clients' || selectedArea === 'finance' || selectedArea === 'privacy'
+          ? selectedArea
+          : 'finance')
+      : (selectedArea === 'admin' ? 'overview' : selectedArea)
   const [legalModalDoc, setLegalModalDoc] = useState<LegalDocKind | null>(null)
   const [dpoEmail, setDpoEmail] = useState('')
 
@@ -248,14 +257,14 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
   const [crossSelectedServiceId, setCrossSelectedServiceId] = useState<string | null>(null)
   const [expandedChart, setExpandedChart] = useState<'top3' | 'recent' | 'oldest' | null>(null)
 
-  const canAccessNf = isCompanyAdmin || role === 'manager' || role === 'finance'
+  const canAccessNf = !isPersonalAccount && (isCompanyAdmin || role === 'manager' || role === 'finance')
   const canAccessFinance = isCompanyAdmin || role === 'finance' || role === 'manager' || role === 'observer'
-  const canAccessCompanyManagement = isCompanyAdmin
+  const canAccessCompanyManagement = !isPersonalAccount && isCompanyAdmin
   const canAccessAdmin = isPlatformAdmin
 
   useEffect(() => {
     let active = true
-    if (isPlatformAdmin) {
+    if (isPlatformAdmin || accountType !== 'business') {
       return () => { active = false }
     }
 
@@ -280,13 +289,13 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
 
     void loadDashboard()
     return () => { active = false }
-  }, [isPlatformAdmin, onLogout, refreshing, token])
+  }, [accountType, isPlatformAdmin, onLogout, refreshing, token])
 
   useEffect(() => {
     let active = true
 
     async function loadServicesPage() {
-      if (isPlatformAdmin) {
+      if (isPlatformAdmin || accountType !== 'business') {
         setIsLoading(false)
         return
       }
@@ -324,7 +333,7 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
 
     void loadServicesPage()
     return () => { active = false }
-  }, [collaboratorView, currentPage, isPlatformAdmin, onLogout, pageSize, refreshing, token])
+  }, [accountType, collaboratorView, currentPage, isPlatformAdmin, onLogout, pageSize, refreshing, token])
 
   const overviewServices = useMemo(() => overview
     ? uniqueServices(overview.highValueServices, overview.recentServices, overview.oldestServices)
@@ -491,6 +500,13 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
               <button aria-current={activeArea === 'admin' ? 'page' : undefined} onClick={() => setActiveArea('admin')} type="button">Central SaaS (Plataforma)</button>
               <button aria-current={activeArea === 'privacy' ? 'page' : undefined} onClick={() => setActiveArea('privacy')} type="button">Privacidade (LGPD)</button>
             </>
+          ) : isPersonalAccount ? (
+            <>
+              {canAccessFinance && <button aria-current={activeArea === 'finance' ? 'page' : undefined} onClick={() => setActiveArea('finance')} type="button">Financeiro</button>}
+              <button aria-current={activeArea === 'services' ? 'page' : undefined} onClick={() => setActiveArea('services')} type="button">Serviços</button>
+              <button aria-current={activeArea === 'clients' ? 'page' : undefined} onClick={() => setActiveArea('clients')} type="button">Clientes</button>
+              <button aria-current={activeArea === 'privacy' ? 'page' : undefined} onClick={() => setActiveArea('privacy')} type="button">Privacidade (LGPD)</button>
+            </>
           ) : (
             <>
               <button aria-current={activeArea === 'overview' ? 'page' : undefined} onClick={() => setActiveArea('overview')} type="button">Dashboard (BI)</button>
@@ -506,8 +522,11 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
         <div className="dashboard-tools">
           {!isPlatformAdmin && (
             <CompanySelector
+              onAccountTypeChange={setAccountType}
+              onAllowManualCodesChange={setAllowManualFinanceCodes}
               onLogout={onLogout}
               onTenantChanged={() => setRefreshing((val) => val + 1)}
+              refreshKey={refreshing}
               role={role}
               token={token}
             />
@@ -1064,7 +1083,15 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
         </> : activeArea === 'nf' ? (
           <NfPanel key={`nf-${token}-${refreshing}`} onLogout={onLogout} role={role} token={token} />
         ) : activeArea === 'finance' && canAccessFinance ? (
-          <FinancePanel key={`finance-${token}-${refreshing}`} onLogout={onLogout} role={role} token={token} />
+          <FinancePanel
+            key={`finance-${token}-${refreshing}`}
+            accountType={accountType ?? 'business'}
+            allowManualFinanceCodes={allowManualFinanceCodes}
+            onAllowManualCodesChange={setAllowManualFinanceCodes}
+            onLogout={onLogout}
+            role={role}
+            token={token}
+          />
         ) : activeArea === 'company' ? (
           <CompanyManagementPanel
             onCompanyChanged={() => setRefreshing((value) => value + 1)}

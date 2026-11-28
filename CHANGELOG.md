@@ -2,6 +2,17 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.14.0] - 2026-11-28
+
+- **Contas Pessoais (CPF) & Onboarding Unificado:**
+  - Adicionado seletor `Empresa (CNPJ)` vs `Uso Pessoal (CPF)` na tela de cadastro (`App.tsx`) com ativação imediata via código OTP no e-mail para contas CPF.
+  - Navegação dedicada para contas pessoais (`Dashboard.tsx`, `CompanySelector.tsx`): exibe **Financeiro**, **Serviços**, **Clientes** e **Privacidade (LGPD)**, ocultando Dashboard BI, Notas Fiscais, Minha Empresa e criação de filiais.
+  - Lançamentos financeiros em contas CPF sem vínculo obrigatório com cliente cadastrado (`FinancePanel.tsx`, com campo opcional de estabelecimento/pessoa) e identificação `PF · CPF` / `PJ · CNPJ` no Admin SaaS e Privacidade (`PlatformAdmin.tsx`, `PrivacyPanel.tsx`, `PlatformPresentation.tsx`).
+
+- **Códigos Automáticos/Manuais e Correção de Modais Financeiros:**
+  - Ocultação do campo Código por padrão ao criar Categorias e Centros de Custo (geração automática), com opção administrativa para habilitar código manual no Painel Financeiro, modal de novo título, Minha Empresa e Central SaaS.
+  - Corrigido recorte de viewport nos modais de `FinancePanel.css` / `FinancePanel.tsx` (removendo `transform` persistente em `.fin-view` e adicionando `.fin-modal-header` fixo com botão fechar e rolagem em `.fin-modal-body`).
+
 ## [0.13.3] - 2026-11-28
 
 - **Versionamento e Blindagem Financeiro/LGPD:**

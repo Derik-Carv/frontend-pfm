@@ -46,6 +46,7 @@ export type PrivacyMeResponse = {
     id: string
     tradeName: string
     cnpj: string
+    accountType?: 'business' | 'personal'
     isMother: boolean
   }>
   legalAcceptances: Array<{

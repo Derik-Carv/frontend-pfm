@@ -249,6 +249,21 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
     }
   }
 
+  async function handleToggleManualFinanceCodes(mother: HierarchyMother) {
+    setError('')
+    setNotice('')
+    const nextVal = !mother.allowManualFinanceCodes
+    try {
+      await updateMotherCompany(token, mother.id, { allowManualFinanceCodes: nextVal })
+      setNotice(
+        `Códigos financeiros manuais ${nextVal ? 'habilitados' : 'desabilitados (automático)'} para "${mother.tradeName}".`,
+      )
+      setRefreshKey((k) => k + 1)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível alterar a configuração de códigos.')
+    }
+  }
+
   async function handleApproveRequest(req: CompanyRegistrationRequest) {
     setReviewingId(req.id)
     setError('')
@@ -423,12 +438,17 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
                 <div className="platform-request-info">
                   <div className="platform-request-title">
                     <span className="platform-pending-badge">Pendente</span>
+                    <span className={`platform-type-badge ${req.accountType === 'personal' ? 'is-personal' : ''}`}>
+                      {req.accountType === 'personal' ? 'PF · CPF' : 'PJ · CNPJ'}
+                    </span>
                     <strong>{req.tradeName}</strong>
-                    <small>CNPJ: {req.cnpj}</small>
+                    <small>{req.accountType === 'personal' ? `CPF: ${req.cnpj}` : `CNPJ: ${req.cnpj}`}</small>
                   </div>
-                  <p className="platform-request-meta">
-                    Razão Social: <strong>{req.registeredCompanyName}</strong>
-                  </p>
+                  {req.accountType !== 'personal' && (
+                    <p className="platform-request-meta">
+                      Razão Social: <strong>{req.registeredCompanyName}</strong>
+                    </p>
+                  )}
                   <p className="platform-request-meta">
                     Responsável: <strong>{req.adminName} {req.adminSurname}</strong> · E-mail: <strong>{req.adminEmail}</strong> (verificado) · CPF: {req.adminCpf}
                   </p>
@@ -499,18 +519,28 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
                     }}
                   >
                     <div className="platform-mother-identity">
-                      <span className={`table-chevron ${isExpanded ? 'is-open' : ''}`}>▶</span>
-                      <span className="platform-mother-badge">Matriz</span>
+                      {mother.accountType !== 'personal' && (
+                        <span className={`table-chevron ${isExpanded ? 'is-open' : ''}`}>▶</span>
+                      )}
+                      <span className={`platform-mother-badge ${mother.accountType === 'personal' ? 'is-personal' : ''}`}>
+                        {mother.accountType === 'personal' ? 'Pessoa Física' : 'Matriz'}
+                      </span>
                       <div className="platform-mother-names">
                         <strong>{mother.tradeName || mother.registeredCompanyName}</strong>
-                        {mother.cnpj && <small>CNPJ: {mother.cnpj}</small>}
+                        {mother.cnpj && (
+                          <small>
+                            {mother.accountType === 'personal' ? `CPF: ${mother.cnpj}` : `CNPJ: ${mother.cnpj}`}
+                          </small>
+                        )}
                       </div>
                     </div>
 
                     <div className="platform-mother-stats">
-                      <div className="platform-stat-pill" title="Quantidade de Filiais vinculadas">
-                        <span>Filiais:</span> <strong>{mother.branchesCount ?? mother.branches?.length ?? 0}</strong>
-                      </div>
+                      {mother.accountType !== 'personal' && (
+                        <div className="platform-stat-pill" title="Quantidade de Filiais vinculadas">
+                          <span>Filiais:</span> <strong>{mother.branchesCount ?? mother.branches?.length ?? 0}</strong>
+                        </div>
+                      )}
                       <div className="platform-stat-pill" title="Clientes cadastrados">
                         <span>Clientes:</span> <strong>{mother.clientsCount ?? 0}</strong>
                       </div>
@@ -534,6 +564,18 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
 
                       <button
                         type="button"
+                        className="platform-view-clients-btn"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void handleToggleManualFinanceCodes(mother)
+                        }}
+                        title="Alternar geração automática vs manual de códigos de categorias e centros de custo"
+                      >
+                        {mother.allowManualFinanceCodes ? 'Códigos: Manual' : 'Códigos: Auto'}
+                      </button>
+
+                      <button
+                        type="button"
                         className={`platform-toggle-btn ${mother.active ? 'is-active' : 'is-inactive'}`}
                         onClick={(e) => {
                           e.stopPropagation()
@@ -546,8 +588,8 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
                     </div>
                   </div>
 
-                  {/* Filiais em Cascata (Expandido) */}
-                  {isExpanded && (
+                  {/* Filiais em Cascata (Expandido — apenas PJ) */}
+                  {isExpanded && mother.accountType !== 'personal' && (
                     <div className="platform-branches-container">
                       {!hasBranches ? (
                         <div className="platform-no-branches">

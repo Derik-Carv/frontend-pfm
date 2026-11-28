@@ -81,9 +81,14 @@ const audienceProfiles = [
       'Para quem vende em várias parcelas ou tem contas fixas todo mês e não quer perder datas de vencimento.',
   },
   {
-    title: 'Negócios com 1 CNPJ ou Matriz + Filiais',
+    title: 'Controle Pessoal (CPF) & Negócios Informais',
     description:
-      'Funciona perfeitamente para uma empresa única e já cresce pronto para gerenciar outras unidades no mesmo lugar.',
+      'Para quem quer organizar gastos pessoais, contas a pagar do dia a dia ou atendimentos autônomos usando apenas o CPF, sem precisar de CNPJ.',
+  },
+  {
+    title: 'Empresas com 1 CNPJ ou Matriz + Filiais',
+    description:
+      'Funciona perfeitamente para uma empresa única (incluindo Notas Fiscais) e já cresce pronto para gerenciar outras unidades no mesmo lugar.',
   },
 ]
 
@@ -447,9 +452,14 @@ const faqItems = [
       'Sim. Existem perfis separados: quem é de campo vê apenas os próprios serviços e nunca vê o financeiro da empresa; quem só acompanha pode ter acesso apenas de leitura; e apenas perfis autorizados alteram contas e pagamentos.',
   },
   {
+    question: 'Posso usar o PFM sem ter CNPJ, apenas para controle pessoal ou trabalho autônomo?',
+    answer:
+      'Sim! Ao clicar em "Solicitar cadastro", escolha "Uso Pessoal (CPF)". Após validar o código enviado para o seu e-mail, sua conta pessoal já é liberada na hora com Financeiro, Clientes e Serviços para organizar despesas do dia a dia ou receitas informais, totalmente isolada de contas empresariais.',
+  },
+  {
     question: 'Como funciona para liberar o acesso para a minha empresa?',
     answer:
-      'Você clica em "Solicitar cadastro", preenche os dados da empresa e do responsável, confirma o código enviado no seu e-mail e, assim que aprovado, já pode entrar e começar a usar no mesmo dia.',
+      'Você clica em "Solicitar cadastro", escolhe "Empresa (CNPJ)", preenche os dados da empresa e do responsável, confirma o código enviado no seu e-mail e, assim que aprovado pelo administrador da plataforma, já pode entrar e começar a usar.',
   },
 ]
 

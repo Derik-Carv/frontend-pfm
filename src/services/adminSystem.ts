@@ -31,6 +31,7 @@ export type HierarchyBranch = {
   id: string
   tradeName: string
   cnpj?: string | null
+  allowManualFinanceCodes?: boolean
   active?: boolean
   usersCount: number
   clientsCount: number
@@ -42,6 +43,8 @@ export type HierarchyMother = {
   registeredCompanyName: string
   tradeName: string
   cnpj?: string | null
+  accountType?: 'business' | 'personal'
+  allowManualFinanceCodes?: boolean
   active: boolean
   branchesCount: number
   usersCount: number
@@ -73,6 +76,7 @@ export type AdminClientsResponse = {
 
 export type CompanyRegistrationRequest = {
   id: string
+  accountType?: 'business' | 'personal'
   registeredCompanyName: string
   tradeName: string
   cnpj: string

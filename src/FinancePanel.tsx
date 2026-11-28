@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { apiRequest, ApiRequestError } from './services/api'
+import { updateMyCompanySettings } from './services/companies'
 import { notifyError, notifySuccess, notifyWarning } from './services/toast'
 import {
   cancelFinancialEntry,
@@ -44,6 +45,9 @@ import './FinancePanel.css'
 type FinancePanelProps = {
   token: string
   role: string
+  accountType?: 'business' | 'personal'
+  allowManualFinanceCodes?: boolean
+  onAllowManualCodesChange?: (allow: boolean) => void
   onLogout: () => void
 }
 
@@ -175,8 +179,17 @@ const setWarningNotice = (msg: string) => {
   if (msg) notifyWarning(msg)
 }
 
-export default function FinancePanel({ token, role, onLogout }: FinancePanelProps) {
+export default function FinancePanel({
+  token,
+  role,
+  accountType = 'business',
+  allowManualFinanceCodes = false,
+  onAllowManualCodesChange,
+  onLogout,
+}: FinancePanelProps) {
+  const isPersonal = accountType === 'personal'
   const canWrite = role === 'company_admin' || role === 'finance'
+  const isCompanyAdmin = role === 'company_admin'
   const bounds = useMemo(() => getMonthBounds(), [])
 
   const [subTab, setSubTab] = useState<FinanceSubTab>('summary')
@@ -239,6 +252,7 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
   const [entryType, setEntryType] = useState<EntryType>('receivable')
   const [entryDescription, setEntryDescription] = useState('')
   const [entryClientId, setEntryClientId] = useState('')
+  const [entryCounterpartyName, setEntryCounterpartyName] = useState('')
   const [entryClientSearch, setEntryClientSearch] = useState('')
   const [isQuickCostCenterOpen, setIsQuickCostCenterOpen] = useState(false)
   const [quickCcCode, setQuickCcCode] = useState('')
@@ -470,14 +484,38 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
     }
   }
 
+  async function handleToggleManualFinanceCodes() {
+    setError('')
+    setNotice('')
+    setIsMutating(true)
+    const nextValue = !allowManualFinanceCodes
+    try {
+      const res = await updateMyCompanySettings(token, {
+        allowManualFinanceCodes: nextValue,
+      })
+      const updatedFlag = Boolean(res.company.allowManualFinanceCodes ?? nextValue)
+      onAllowManualCodesChange?.(updatedFlag)
+      setNotice(
+        updatedFlag
+          ? 'Códigos manuais habilitados para categorias e centros de custo.'
+          : 'Geração automática de códigos reativada.',
+      )
+    } catch (err) {
+      handleApiError(err, 'Não foi possível atualizar a preferência de códigos.')
+    } finally {
+      setIsMutating(false)
+    }
+  }
+
   async function handleCreateCategory(e: FormEvent) {
     e.preventDefault()
     setError('')
     setNotice('')
     setIsMutating(true)
     try {
+      const manualCode = allowManualFinanceCodes ? catCode.trim() : ''
       const res = await createFinancialCategory(token, {
-        code: catCode.trim(),
+        ...(manualCode ? { code: manualCode } : {}),
         name: catName.trim(),
         kind: catKind,
       })
@@ -498,8 +536,9 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
     setNotice('')
     setIsMutating(true)
     try {
+      const manualCode = allowManualFinanceCodes ? ccCode.trim() : ''
       const res = await createCostCenter(token, {
-        code: ccCode.trim(),
+        ...(manualCode ? { code: manualCode } : {}),
         name: ccName.trim(),
       })
       setNotice(res.message)
@@ -523,7 +562,7 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
           setCounterparties(res.counterparties)
           setEntryClientId((prev) => {
             if (prev && res.counterparties.some((c) => c.id === prev)) return prev
-            return res.counterparties[0]?.id ?? ''
+            return isPersonal ? '' : (res.counterparties[0]?.id ?? '')
           })
         })
         .catch((err) => {
@@ -536,7 +575,7 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
       active = false
       window.clearTimeout(timer)
     }
-  }, [entryClientSearch, handleApiError, isNewEntryOpen, token])
+  }, [entryClientSearch, handleApiError, isNewEntryOpen, isPersonal, token])
 
   const entryInstallmentPreview = useMemo(() => {
     const n = Number.parseInt(entryInstallments, 10)
@@ -595,15 +634,16 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
   }, [entryAmount, entryAmountMode, entryDueDate, entryInstallmentDueDay, entryInstallments])
 
   async function handleQuickCreateCostCenter() {
-    if (!quickCcCode.trim() || !quickCcName.trim()) {
-      setError('Informe código e nome para o centro de custo.')
+    if (!quickCcName.trim()) {
+      setError('Informe o nome do centro de custo.')
       return
     }
     setError('')
     setIsMutating(true)
     try {
+      const manualCode = allowManualFinanceCodes ? quickCcCode.trim() : ''
       const res = await createCostCenter(token, {
-        code: quickCcCode.trim(),
+        ...(manualCode ? { code: manualCode } : {}),
         name: quickCcName.trim(),
       })
       setCostCenters((prev) => [...prev, res.costCenter])
@@ -626,7 +666,7 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
     setWarningNotice('')
     setIsMutating(true)
     try {
-      if (!entryClientId) {
+      if (!isPersonal && !entryClientId) {
         throw new Error('Selecione um cliente/fornecedor já cadastrado.')
       }
       const inputCents = parseCurrencyInputToCents(entryAmount)
@@ -653,7 +693,10 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
         entryType,
         status: 'pending' as const,
         description: entryDescription.trim(),
-        clientId: entryClientId,
+        clientId: entryClientId || null,
+        ...(isPersonal && !entryClientId && entryCounterpartyName.trim()
+          ? { counterpartyName: entryCounterpartyName.trim() }
+          : {}),
         categoryId: entryCategoryId,
         costCenterId: entryCostCenterId || null,
         competenceDate: entryCompetenceDate,
@@ -676,6 +719,7 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
       if (res.warnings?.length) setWarningNotice(res.warnings.join(' | '))
       setIsNewEntryOpen(false)
       setEntryDescription('')
+      setEntryCounterpartyName('')
       setEntryClientSearch('')
       setEntryAmount('')
       setEntryAmountMode('total')
@@ -697,7 +741,9 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
       const headers = { Authorization: `Bearer ${token}` }
       const [svcRes, notesRes] = await Promise.all([
         apiRequest<{ myServicesList: { list: ServiceOption[] } }>('/services/list?page=1&limit=50', { headers }),
-        apiRequest<{ notes: NfOption[] }>('/notes?page=1&limit=50&status=active', { headers }).catch(() => ({ notes: [] })),
+        isPersonal
+          ? Promise.resolve({ notes: [] as NfOption[] })
+          : apiRequest<{ notes: NfOption[] }>('/notes?page=1&limit=50&status=active', { headers }).catch(() => ({ notes: [] })),
       ])
       const list = svcRes.myServicesList?.list ?? []
       setServiceOptions(list)
@@ -865,6 +911,17 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
         </div>
         <div className="fin-heading-actions">
           {!canWrite && <span className="fin-badge">Modo somente leitura ({role})</span>}
+          {isCompanyAdmin && (
+            <button
+              className={`fin-btn ${allowManualFinanceCodes ? 'is-primary' : ''}`}
+              disabled={isMutating}
+              onClick={() => void handleToggleManualFinanceCodes()}
+              title="Alternar entre geração automática e digitação manual de códigos em Categorias e Centros de Custo"
+              type="button"
+            >
+              {allowManualFinanceCodes ? '⚙ Códigos: Manual ✓' : '⚙ Códigos: Auto'}
+            </button>
+          )}
           <button
             className="fin-btn"
             disabled={isLoading}
@@ -1300,6 +1357,27 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
 
       {subTab === 'structure' && (
         <>
+          {isCompanyAdmin && (
+            <section className="fin-panel fin-code-mode-bar" aria-label="Preferência de códigos financeiros">
+              <div>
+                <strong>Codificação de Categorias e Centros de Custo</strong>
+                <p className="fin-helper-note">
+                  {allowManualFinanceCodes
+                    ? 'Modo manual habilitado: você pode informar um código personalizado para integrar com outro sistema ou deixar em branco para gerar automaticamente.'
+                    : 'Por padrão, os códigos são gerados automaticamente (ex.: CC-01, 3.04). Habilite o modo manual se precisar replicar códigos de outro sistema.'}
+                </p>
+              </div>
+              <button
+                className={`fin-btn ${allowManualFinanceCodes ? 'is-primary' : ''}`}
+                disabled={isMutating}
+                onClick={() => void handleToggleManualFinanceCodes()}
+                type="button"
+              >
+                {allowManualFinanceCodes ? 'Códigos Manuais: Ativo ✓' : 'Habilitar Código Manual'}
+              </button>
+            </section>
+          )}
+
           <section className="fin-panel is-accent">
             <h3>Contas Financeiras e Caixas</h3>
             <div className="fin-cards-grid">
@@ -1403,11 +1481,13 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
 
               {canWrite && (
                 <form className="fin-inline-form" onSubmit={(e) => void handleCreateCategory(e)} style={{ marginTop: 14 }}>
-                  <label>
-                    Código
-                    <input onChange={(e) => setCatCode(e.target.value)} placeholder="Ex.: 3.04" required value={catCode} />
-                  </label>
-                  <label>
+                  {allowManualFinanceCodes && (
+                    <label>
+                      Código (opcional)
+                      <input onChange={(e) => setCatCode(e.target.value)} placeholder="Vazio = automático (ex.: 3.04)" value={catCode} />
+                    </label>
+                  )}
+                  <label className={allowManualFinanceCodes ? '' : 'fin-span-2'}>
                     Natureza
                     <select onChange={(e) => setCatKind(e.target.value as CategoryKind)} value={catKind}>
                       {Object.entries(CATEGORY_KIND_LABELS).map(([k, v]) => (
@@ -1419,9 +1499,14 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
                     Nome da Categoria
                     <input onChange={(e) => setCatName(e.target.value)} placeholder="Ex.: Viagens e Hospedagem" required value={catName} />
                   </label>
-                  <button className="fin-btn is-primary" disabled={isMutating} type="submit">
-                    + Adicionar Categoria
-                  </button>
+                  <div className="fin-span-2" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                    {!allowManualFinanceCodes && (
+                      <span className="fin-helper-note">Código gerado automaticamente pela natureza.</span>
+                    )}
+                    <button className="fin-btn is-primary" disabled={isMutating} type="submit">
+                      + Adicionar Categoria
+                    </button>
+                  </div>
                 </form>
               )}
             </section>
@@ -1459,17 +1544,24 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
 
               {canWrite && (
                 <form className="fin-inline-form" onSubmit={(e) => void handleCreateCostCenter(e)} style={{ marginTop: 14 }}>
-                  <label>
-                    Código
-                    <input onChange={(e) => setCcCode(e.target.value)} placeholder="Ex.: CC-01" required value={ccCode} />
-                  </label>
-                  <label>
+                  {allowManualFinanceCodes && (
+                    <label>
+                      Código (opcional)
+                      <input onChange={(e) => setCcCode(e.target.value)} placeholder="Vazio = automático (CC-01)" value={ccCode} />
+                    </label>
+                  )}
+                  <label className={allowManualFinanceCodes ? '' : 'fin-span-2'}>
                     Nome
                     <input onChange={(e) => setCcName(e.target.value)} placeholder="Ex.: Operações Cloud" required value={ccName} />
                   </label>
-                  <button className="fin-btn is-primary" disabled={isMutating} type="submit">
-                    + Adicionar Centro de Custo
-                  </button>
+                  <div className="fin-span-2" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                    {!allowManualFinanceCodes && (
+                      <span className="fin-helper-note">Código sequencial automático (ex.: CC-01).</span>
+                    )}
+                    <button className="fin-btn is-primary" disabled={isMutating} type="submit">
+                      + Adicionar Centro de Custo
+                    </button>
+                  </div>
                 </form>
               )}
             </section>
@@ -1481,8 +1573,19 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
       {isNewEntryOpen && (
         <div className="fin-modal-backdrop" role="dialog" aria-modal="true" aria-label="Novo Título Financeiro">
           <div className="fin-modal">
-            <h3>Novo Título Financeiro</h3>
-            <form className="fin-inline-form" onSubmit={(e) => void handleCreateEntry(e)}>
+            <div className="fin-modal-header">
+              <h3>Novo Título Financeiro</h3>
+              <button
+                aria-label="Fechar modal"
+                className="fin-modal-close"
+                onClick={() => setIsNewEntryOpen(false)}
+                type="button"
+              >
+                ×
+              </button>
+            </div>
+            <div className="fin-modal-body">
+              <form className="fin-inline-form" onSubmit={(e) => void handleCreateEntry(e)}>
               <label>
                 Tipo
                 <select onChange={(e) => setEntryType(e.target.value as EntryType)} value={entryType}>
@@ -1508,7 +1611,7 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
                 />
               </label>
               <label>
-                Buscar Cliente / Fornecedor
+                {isPersonal ? 'Buscar Cliente (opcional)' : 'Buscar Cliente / Fornecedor'}
                 <input
                   onChange={(e) => setEntryClientSearch(e.target.value)}
                   placeholder="Filtrar por nome ou CNPJ/CPF..."
@@ -1517,13 +1620,18 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
                 />
               </label>
               <label>
-                Cliente / Fornecedor cadastrado *
+                {isPersonal
+                  ? 'Cliente vinculado (opcional para uso pessoal)'
+                  : 'Cliente / Fornecedor cadastrado *'}
                 <select
                   onChange={(e) => setEntryClientId(e.target.value)}
-                  required
+                  required={!isPersonal}
                   value={entryClientId}
                 >
-                  {counterparties.length === 0 ? (
+                  {isPersonal && (
+                    <option value="">Sem vínculo (lançamento pessoal / avulso)</option>
+                  )}
+                  {counterparties.length === 0 && !isPersonal ? (
                     <option value="">Nenhum cadastro encontrado</option>
                   ) : (
                     counterparties.map((c) => (
@@ -1533,12 +1641,23 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
                     ))
                   )}
                 </select>
-                {counterparties.length === 0 && (
+                {!isPersonal && counterparties.length === 0 && (
                   <span className="fin-helper-note">
                     Cadastre clientes/fornecedores primeiro na aba Clientes.
                   </span>
                 )}
               </label>
+              {isPersonal && !entryClientId && (
+                <label className="fin-span-2">
+                  Nome do Estabelecimento / Pessoa (opcional)
+                  <input
+                    maxLength={120}
+                    onChange={(e) => setEntryCounterpartyName(e.target.value)}
+                    placeholder="Ex.: Supermercado, Energia Elétrica, Salário..."
+                    value={entryCounterpartyName}
+                  />
+                </label>
+              )}
               <label className="fin-span-2">
                 <span className="fin-label-header">
                   <span>Centro de Custo</span>
@@ -1559,15 +1678,34 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
               </label>
               {isQuickCostCenterOpen && (
                 <div className="fin-quick-box fin-span-2">
-                  <label>
-                    Código
-                    <input
-                      onChange={(e) => setQuickCcCode(e.target.value)}
-                      placeholder="Ex.: CC-01"
-                      value={quickCcCode}
-                    />
-                  </label>
-                  <label>
+                  <div className="fin-quick-box-header">
+                    <span className="fin-helper-note">
+                      {allowManualFinanceCodes
+                        ? 'Código manual ativo (deixe em branco para automático)'
+                        : 'Código gerado automaticamente (ex.: CC-01)'}
+                    </span>
+                    {isCompanyAdmin && (
+                      <button
+                        className="fin-link-btn"
+                        disabled={isMutating}
+                        onClick={() => void handleToggleManualFinanceCodes()}
+                        type="button"
+                      >
+                        {allowManualFinanceCodes ? 'Voltar p/ automático' : 'Habilitar código manual'}
+                      </button>
+                    )}
+                  </div>
+                  {allowManualFinanceCodes && (
+                    <label>
+                      Código (opcional)
+                      <input
+                        onChange={(e) => setQuickCcCode(e.target.value)}
+                        placeholder="Vazio = automático (CC-01)"
+                        value={quickCcCode}
+                      />
+                    </label>
+                  )}
+                  <label className={allowManualFinanceCodes ? '' : 'fin-span-2'}>
                     Nome do Centro de Custo
                     <input
                       onChange={(e) => setQuickCcName(e.target.value)}
@@ -1659,6 +1797,7 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
                 <button className="fin-btn is-primary" disabled={isMutating} type="submit">Lançar Título</button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}
@@ -1667,8 +1806,19 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
       {isFromServiceOpen && (
         <div className="fin-modal-backdrop" role="dialog" aria-modal="true" aria-label="Gerar Título de Serviço">
           <div className="fin-modal">
-            <h3>Gerar Conta a Receber de Serviço</h3>
-            <form className="fin-inline-form" onSubmit={(e) => void handleCreateFromService(e)}>
+            <div className="fin-modal-header">
+              <h3>Gerar Conta a Receber de Serviço</h3>
+              <button
+                aria-label="Fechar modal"
+                className="fin-modal-close"
+                onClick={() => setIsFromServiceOpen(false)}
+                type="button"
+              >
+                ×
+              </button>
+            </div>
+            <div className="fin-modal-body">
+              <form className="fin-inline-form" onSubmit={(e) => void handleCreateFromService(e)}>
               <label className="fin-span-2">
                 Serviço
                 <select
@@ -1683,17 +1833,19 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
                   ))}
                 </select>
               </label>
-              <label className="fin-span-2">
-                Nota Fiscal Vinculada (opcional)
-                <select onChange={(e) => setSelectedNfId(e.target.value)} value={selectedNfId}>
-                  <option value="">Sem vínculo direto com NF</option>
-                  {nfOptions.map((n) => (
-                    <option key={n.id} value={n.id}>
-                      NF {n.numberNf || 'S/N'} · R$ {n.totalValue}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {!isPersonal && (
+                <label className="fin-span-2">
+                  Nota Fiscal Vinculada (opcional)
+                  <select onChange={(e) => setSelectedNfId(e.target.value)} value={selectedNfId}>
+                    <option value="">Sem vínculo direto com NF</option>
+                    {nfOptions.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        NF {n.numberNf || 'S/N'} · R$ {n.totalValue}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label className="fin-span-2">
                 Vencimento
                 <input
@@ -1710,6 +1862,7 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
                 </button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}
@@ -1718,11 +1871,22 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
       {settlingEntry && (
         <div className="fin-modal-backdrop" role="dialog" aria-modal="true" aria-label="Registrar Baixa Financeira">
           <div className="fin-modal">
-            <h3>Registrar Baixa — {settlingEntry.description}</h3>
-            <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--muted)' }}>
-              Saldo em aberto: <strong>{formatCentsBRL(settlingEntry.remainingAmountCents)}</strong>
-            </p>
-            <form className="fin-inline-form" onSubmit={(e) => void handleSettleSubmit(e)}>
+            <div className="fin-modal-header">
+              <h3>Registrar Baixa — {settlingEntry.description}</h3>
+              <button
+                aria-label="Fechar modal"
+                className="fin-modal-close"
+                onClick={() => setSettlingEntry(null)}
+                type="button"
+              >
+                ×
+              </button>
+            </div>
+            <div className="fin-modal-body">
+              <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--muted)' }}>
+                Saldo em aberto: <strong>{formatCentsBRL(settlingEntry.remainingAmountCents)}</strong>
+              </p>
+              <form className="fin-inline-form" onSubmit={(e) => void handleSettleSubmit(e)}>
               <label>
                 Conta Financeira
                 <select onChange={(e) => setSettleAccountId(e.target.value)} required value={settleAccountId}>
@@ -1772,6 +1936,7 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
                 </button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}
@@ -1780,26 +1945,38 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
       {reversingSettlement && (
         <div className="fin-modal-backdrop" role="dialog" aria-modal="true" aria-label="Estornar Baixa">
           <div className="fin-modal">
-            <h3>Estornar Baixa</h3>
-            <p style={{ margin: '0 0 12px', fontSize: 13 }}>
-              Será gerado um lançamento contábil/financeiro inverso de{' '}
-              <strong>{formatCentsBRL(reversingSettlement.totalSettledCents)}</strong> (modelo append-only).
-            </p>
-            <form onSubmit={(e) => void handleReverseSubmit(e)}>
-              <label style={{ display: 'grid', gap: 6, fontSize: 12, fontWeight: 650 }}>
-                Motivo do estorno (obrigatório, mín. 5 caracteres)
-                <textarea
-                  minLength={5}
-                  onChange={(e) => setActionReason(e.target.value)}
-                  required
-                  value={actionReason}
-                />
-              </label>
-              <div className="fin-actions-row" style={{ justifyContent: 'end' }}>
-                <button className="fin-btn" onClick={() => setReversingSettlement(null)} type="button">Fechar</button>
-                <button className="fin-btn is-danger" disabled={isMutating} type="submit">Confirmar Estorno</button>
-              </div>
-            </form>
+            <div className="fin-modal-header">
+              <h3>Estornar Baixa</h3>
+              <button
+                aria-label="Fechar modal"
+                className="fin-modal-close"
+                onClick={() => setReversingSettlement(null)}
+                type="button"
+              >
+                ×
+              </button>
+            </div>
+            <div className="fin-modal-body">
+              <p style={{ margin: '0 0 12px', fontSize: 13 }}>
+                Será gerado um lançamento contábil/financeiro inverso de{' '}
+                <strong>{formatCentsBRL(reversingSettlement.totalSettledCents)}</strong> (modelo append-only).
+              </p>
+              <form onSubmit={(e) => void handleReverseSubmit(e)}>
+                <label style={{ display: 'grid', gap: 6, fontSize: 12, fontWeight: 650 }}>
+                  Motivo do estorno (obrigatório, mín. 5 caracteres)
+                  <textarea
+                    minLength={5}
+                    onChange={(e) => setActionReason(e.target.value)}
+                    required
+                    value={actionReason}
+                  />
+                </label>
+                <div className="fin-actions-row" style={{ justifyContent: 'end' }}>
+                  <button className="fin-btn" onClick={() => setReversingSettlement(null)} type="button">Fechar</button>
+                  <button className="fin-btn is-danger" disabled={isMutating} type="submit">Confirmar Estorno</button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       )}
@@ -1808,22 +1985,34 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
       {cancellingEntry && (
         <div className="fin-modal-backdrop" role="dialog" aria-modal="true" aria-label="Cancelar Título">
           <div className="fin-modal">
-            <h3>Cancelar Título — {cancellingEntry.description}</h3>
-            <form onSubmit={(e) => void handleCancelSubmit(e)}>
-              <label style={{ display: 'grid', gap: 6, fontSize: 12, fontWeight: 650 }}>
-                Justificativa do cancelamento (mín. 5 caracteres)
-                <textarea
-                  minLength={5}
-                  onChange={(e) => setActionReason(e.target.value)}
-                  required
-                  value={actionReason}
-                />
-              </label>
-              <div className="fin-actions-row" style={{ justifyContent: 'end' }}>
-                <button className="fin-btn" onClick={() => setCancellingEntry(null)} type="button">Fechar</button>
-                <button className="fin-btn is-danger" disabled={isMutating} type="submit">Confirmar Cancelamento</button>
-              </div>
-            </form>
+            <div className="fin-modal-header">
+              <h3>Cancelar Título — {cancellingEntry.description}</h3>
+              <button
+                aria-label="Fechar modal"
+                className="fin-modal-close"
+                onClick={() => setCancellingEntry(null)}
+                type="button"
+              >
+                ×
+              </button>
+            </div>
+            <div className="fin-modal-body">
+              <form onSubmit={(e) => void handleCancelSubmit(e)}>
+                <label style={{ display: 'grid', gap: 6, fontSize: 12, fontWeight: 650 }}>
+                  Justificativa do cancelamento (mín. 5 caracteres)
+                  <textarea
+                    minLength={5}
+                    onChange={(e) => setActionReason(e.target.value)}
+                    required
+                    value={actionReason}
+                  />
+                </label>
+                <div className="fin-actions-row" style={{ justifyContent: 'end' }}>
+                  <button className="fin-btn" onClick={() => setCancellingEntry(null)} type="button">Fechar</button>
+                  <button className="fin-btn is-danger" disabled={isMutating} type="submit">Confirmar Cancelamento</button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       )}

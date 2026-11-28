@@ -183,9 +183,11 @@ export function PrivacyPanel({ token, onLogout, onOpenLegal }: PrivacyPanelProps
               <div><dt>Cadastro em</dt><dd>{formatDateTime(data.user.createdAt)}</dd></div>
             </dl>
             <p>
-              <strong>Empresas vinculadas ({data.companies.length}):</strong>{' '}
+              <strong>Contas / Empresas vinculadas ({data.companies.length}):</strong>{' '}
               {data.companies.length > 0
-                ? data.companies.map((c) => c.tradeName).join(', ')
+                ? data.companies
+                    .map((c) => (c.accountType === 'personal' ? `${c.tradeName} (Uso Pessoal · CPF)` : c.tradeName))
+                    .join(', ')
                 : 'Nenhuma empresa vinculada (Admin SaaS)'}
             </p>
             <div className="privacy-actions-row">
