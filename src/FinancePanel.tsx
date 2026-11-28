@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { apiRequest, ApiRequestError } from './services/api'
 import { notifyError, notifySuccess, notifyWarning } from './services/toast'
 import {
@@ -269,6 +269,22 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
 
   // Form fields - Reverse / Cancel
   const [actionReason, setActionReason] = useState('')
+  const retryIdempotencyKeysRef = useRef<Record<string, { fingerprint: string; key: string }>>({})
+
+  function getRetrySafeIdempotencyKey(action: string, payload: unknown): string {
+    const fingerprint = JSON.stringify(payload)
+    const existing = retryIdempotencyKeysRef.current[action]
+    if (existing && existing.fingerprint === fingerprint) {
+      return existing.key
+    }
+    const key = createIdempotencyKey()
+    retryIdempotencyKeysRef.current[action] = { fingerprint, key }
+    return key
+  }
+
+  function clearRetryIdempotencyKey(action: string) {
+    delete retryIdempotencyKeysRef.current[action]
+  }
 
   const handleApiError = useCallback(
     (err: unknown, fallback: string) => {
@@ -633,9 +649,9 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
         entryAmountMode === 'installment' && installments > 1
           ? inputCents * installments
           : inputCents
-      const res = await createFinancialEntry(token, createIdempotencyKey(), {
+      const entryPayload = {
         entryType,
-        status: 'pending',
+        status: 'pending' as const,
         description: entryDescription.trim(),
         clientId: entryClientId,
         categoryId: entryCategoryId,
@@ -649,7 +665,13 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
         fineCents: 0,
         totalInstallments: installments,
         ...(parsedInstallmentDueDay !== null ? { installmentDueDay: parsedInstallmentDueDay } : {}),
-      })
+      }
+      const res = await createFinancialEntry(
+        token,
+        getRetrySafeIdempotencyKey('createEntry', entryPayload),
+        entryPayload,
+      )
+      clearRetryIdempotencyKey('createEntry')
       setNotice(res.message)
       if (res.warnings?.length) setWarningNotice(res.warnings.join(' | '))
       setIsNewEntryOpen(false)
@@ -694,12 +716,19 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
     setWarningNotice('')
     setIsMutating(true)
     try {
-      const res = await createEntryFromService(token, selectedServiceId, createIdempotencyKey(), {
+      const fromServicePayload = {
         nfId: selectedNfId || null,
         dueDate: fromServiceDueDate,
         competenceDate: fromServiceDueDate,
         totalInstallments: 1,
-      })
+      }
+      const res = await createEntryFromService(
+        token,
+        selectedServiceId,
+        getRetrySafeIdempotencyKey(`fromService:${selectedServiceId}`, fromServicePayload),
+        fromServicePayload,
+      )
+      clearRetryIdempotencyKey(`fromService:${selectedServiceId}`)
       setNotice(res.message)
       if (res.warnings?.length) setWarningNotice(res.warnings.join(' | '))
       setIsFromServiceOpen(false)
@@ -738,7 +767,7 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
       const discountCents = parseCurrencyInputToCents(settleDiscount || '0')
       const gatewayFeeCents = parseCurrencyInputToCents(settleFee || '0')
 
-      const res = await settleFinancialEntry(token, settlingEntry.id, createIdempotencyKey(), {
+      const settlePayload = {
         accountId: settleAccountId,
         paymentMethod: settleMethod,
         principalCents,
@@ -747,7 +776,14 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
         discountCents,
         gatewayFeeCents,
         notes: settleNotes.trim() || null,
-      })
+      }
+      const res = await settleFinancialEntry(
+        token,
+        settlingEntry.id,
+        getRetrySafeIdempotencyKey(`settle:${settlingEntry.id}`, settlePayload),
+        settlePayload,
+      )
+      clearRetryIdempotencyKey(`settle:${settlingEntry.id}`)
       setNotice(`${res.message} · Saldo atualizado: ${formatCentsBRL(res.accountCurrentBalanceCents)}`)
       const targetId = settlingEntry.id
       setSettlingEntry(null)
@@ -766,12 +802,14 @@ export default function FinancePanel({ token, role, onLogout }: FinancePanelProp
     setNotice('')
     setIsMutating(true)
     try {
+      const reversePayload = { reason: actionReason.trim() }
       const res = await reverseFinancialSettlement(
         token,
         reversingSettlement.id,
-        createIdempotencyKey(),
-        { reason: actionReason.trim() },
+        getRetrySafeIdempotencyKey(`reverse:${reversingSettlement.id}`, reversePayload),
+        reversePayload,
       )
+      clearRetryIdempotencyKey(`reverse:${reversingSettlement.id}`)
       setNotice(`${res.message} · Saldo atualizado: ${formatCentsBRL(res.accountCurrentBalanceCents)}`)
       const targetEntryId = reversingSettlement.entryId
       setReversingSettlement(null)

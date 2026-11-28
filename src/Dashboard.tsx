@@ -10,6 +10,7 @@ import { PrivacyPanel } from './PrivacyPanel'
 import { LegalDocumentsModal, type LegalDocKind } from './LegalDocumentsModal'
 import { getPublicLegalMetadata } from './services/privacy'
 import { notifyError } from './services/toast'
+import { APP_VERSION_LABEL } from './version'
 import './Dashboard.css'
 
 type Role = 'administrator' | 'company_admin' | 'manager' | 'finance' | 'observer' | 'colaborator' | string
@@ -1090,7 +1091,7 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
         )}
 
         <footer className="dashboard-footer">
-          <span>PFM · CONFORMIDADE LGPD{dpoEmail ? ` (DPO: ${dpoEmail})` : ''}</span>
+          <span>PFM {APP_VERSION_LABEL} · CONFORMIDADE LGPD{dpoEmail ? ` (DPO: ${dpoEmail})` : ''}</span>
           <span style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
             <button
               className="text-button"

@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react'
 import type { LegalDocKind } from './LegalDocumentsModal'
+import { APP_VERSION_LABEL } from './version'
 import './PlatformPresentation.css'
 
 type Theme = 'dark' | 'light'
@@ -1264,7 +1265,7 @@ function PlatformPresentation({
 
       <footer className="pres-footer">
         <p>
-          © 2026 PFM ·{' '}
+          © 2026 PFM · {APP_VERSION_LABEL} ·{' '}
           <button className="text-button footnote-link" onClick={() => onOpenLegal('privacy')} type="button">
             Política de Privacidade
           </button>{' '}

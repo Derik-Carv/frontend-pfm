@@ -1,0 +1,53 @@
+# Changelog
+
+Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
+
+## [0.13.3] - 2026-11-28
+
+- **Versionamento e Blindagem Financeiro/LGPD:**
+  - Definida versão oficial `0.13.3` em `package.json`, injetada no build via `vite.config.ts` (`src/version.ts`), visível na tela de login/acesso e no rodapé de todas as páginas (`App.tsx`, `Dashboard.tsx`, `PlatformPresentation.tsx`).
+  - Retry seguro com chave estável de `Idempotency-Key` em `FinancePanel.tsx` e contabilização de `deletedExpiredIdempotencyKeys` em `services/privacy.ts`.
+
+## [0.13.2] - 2026-11-27
+
+- Sanitização completa da página pública de apresentação para usar exclusivamente exemplos fictícios (`PlatformPresentation.tsx`).
+
+## [0.13.1] - 2026-11-27
+
+- Reescrita da apresentação pública em linguagem acessível para empresários, com comparativo prático, passo a passo em 4 etapas e FAQ.
+
+## [0.13.0] - 2026-11-27
+
+- Criada a apresentação pública da plataforma (`PlatformPresentation`) com demonstrativo interativo, roadmap Financeiro/Contabilidade e atalho na tela de login.
+
+## [0.12.0] - 2026-11-26
+
+- **Módulo Financeiro — Fase 1:** painel completo (`FinancePanel.tsx`), toasts globais no topo (`ToastNotifications`), bordas suaves globais de hover/foco (`index.css`) e correções de tabela/lint.
+
+## [0.11.0] - 2026-11-25 - 2026-11-26
+
+- Hardening de segurança (CSP, Nginx não-root, sincronização de sessão/token) e redesign visual completo para temas Light e Dark.
+
+## [0.10.0] - 2026-11-24
+
+- Conformidade LGPD (Termos/DPA, Portal de Privacidade, anonimização, metadados ANPD e DPO dinâmico) e rebranding para **PFM**.
+
+## [0.9.0] - 2026-11-20 - 2026-11-24
+
+- Suporte Multi-Tenant hierárquico (Matriz/Filiais + visão consolidada), separação Admin SaaS × Company Admin, onboarding de empresa e recuperação de senha via OTP.
+
+## [0.8.0] - 2026-11-15 - 2026-11-20
+
+- Transformação do Dashboard em painel analítico (BI) com filtros cruzados, drill-down e padrão Master-Detail nas listagens.
+
+## [0.7.0] - 2026-11-08
+
+- Envio de Notas Fiscais por e-mail com anexo PDF e ajustes de layout na tabela de notas.
+
+## [0.6.0] - 2026-11-02
+
+- Leitura local e preview modal de PDF de Notas Fiscais, download, reanexo, reativação e detalhes expansíveis.
+
+## [0.5.0] - 2026-11-01
+
+- Primeiro lançamento em produção integrado ao `backend-pfm` (deploy Vercel, painel administrativo, perfis de usuário e troca obrigatória de senha).

@@ -199,6 +199,7 @@ export async function triggerLgpdCleanup(token: string): Promise<{
   deletedRejectedRequests: number
   deletedExpiredAuditLogs: number
   deletedExpiredIncidents?: number
+  deletedExpiredIdempotencyKeys?: number
 }> {
   return apiRequest('/admin/lgpd/cleanup', {
     method: 'POST',

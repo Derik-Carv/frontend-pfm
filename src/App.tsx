@@ -5,6 +5,7 @@ import { notifyError, notifySuccess } from './services/toast'
 import { LegalDocumentsModal, type LegalDocKind } from './LegalDocumentsModal'
 import PlatformPresentation from './PlatformPresentation'
 import Dashboard from './Dashboard'
+import { APP_VERSION_LABEL } from './version'
 import './App.css'
 
 type Screen = 'login' | 'register' | 'forgot' | 'presentation'
@@ -491,6 +492,7 @@ function App() {
                 </button>
               </form>
               <button className="text-button password-logout" onClick={handleLogout} type="button">Sair</button>
+              <p className="form-footnote">© 2026 PFM · {APP_VERSION_LABEL}</p>
             </div>
           </section>
         </main>
@@ -521,6 +523,7 @@ function App() {
             </button>
           </form>
           <button className="text-button password-logout" onClick={handleLogout} type="button">Sair</button>
+          <p className="form-footnote">© 2026 PFM · {APP_VERSION_LABEL}</p>
         </div>
       </section>
     </main>
@@ -563,7 +566,12 @@ function App() {
         <div className="form-wrap">
           <>
               <div className="form-heading">
-                <p className="eyebrow">{headingEyebrow}</p>
+                <div className="form-heading-top">
+                  <p className="eyebrow">{headingEyebrow}</p>
+                  <span className="version-pill" title={`Versão ${APP_VERSION_LABEL}`}>
+                    {APP_VERSION_LABEL}
+                  </span>
+                </div>
                 <h2>{headingTitle}</h2>
                 <p>{headingSubtitle}</p>
               </div>
@@ -830,7 +838,7 @@ function App() {
               )}
           </>
           <p className="form-footnote">
-            © 2026 PFM ·{' '}
+            © 2026 PFM · {APP_VERSION_LABEL} ·{' '}
             <button className="text-button footnote-link" onClick={() => setLegalModalDoc('privacy')} type="button">
               Política de Privacidade
             </button>{' '}

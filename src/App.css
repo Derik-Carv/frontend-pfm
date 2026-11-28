@@ -270,6 +270,32 @@
   margin-bottom: 26px;
 }
 
+.form-heading-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+.form-heading-top .eyebrow {
+  margin: 0;
+}
+
+.version-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
 .form-heading .eyebrow,
 .signed-in .eyebrow {
   color: var(--accent-text);
