@@ -174,9 +174,82 @@
 }
 
 /* 1. Cards de Métricas e Telemetria */
+.platform-alerts-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--warning-border);
+  background: var(--warning-bg);
+}
+
+.platform-alerts-banner.is-critical {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  animation: platform-critical-pulse 2s ease-in-out infinite;
+}
+
+.platform-alerts-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  letter-spacing: 0.4px;
+}
+
+.platform-alerts-banner.is-warning .platform-alerts-header {
+  color: var(--warning-text);
+}
+
+.platform-alerts-banner.is-critical .platform-alerts-header {
+  color: var(--danger-text);
+}
+
+.platform-alerts-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.platform-alert-item {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--field-bg);
+  border: 1px solid var(--border-subtle);
+}
+
+.platform-alert-item.is-warning {
+  border-color: var(--warning-border);
+}
+
+.platform-alert-item.is-critical {
+  border-color: var(--danger-border);
+}
+
+.platform-alert-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.platform-alert-title-row strong {
+  color: var(--heading);
+  font-size: 12px;
+}
+
+.platform-alert-item p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .platform-metrics-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -191,6 +264,126 @@
   box-shadow: var(--shadow-xs);
   position: relative;
   overflow: hidden;
+}
+
+.platform-metric-card.is-warning {
+  border-color: var(--warning-border);
+  background: linear-gradient(180deg, var(--warning-bg) 0%, var(--field-bg) 42%);
+}
+
+.platform-metric-card.is-critical {
+  border-color: var(--danger-border);
+  background: linear-gradient(180deg, var(--danger-bg) 0%, var(--field-bg) 48%);
+  animation: platform-critical-pulse 2s ease-in-out infinite;
+}
+
+@keyframes platform-critical-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 3px var(--danger-bg);
+  }
+}
+
+.platform-level-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  border: 1px solid var(--success-border);
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.platform-level-badge.is-warning {
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+.platform-level-badge.is-critical {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.platform-metric-value-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.platform-metric-pct {
+  font: 800 13px/1 var(--font-heading);
+  font-variant-numeric: tabular-nums;
+  color: var(--success-text);
+}
+
+.platform-metric-pct.is-warning {
+  color: var(--warning-text);
+}
+
+.platform-metric-pct.is-critical {
+  color: var(--danger-text);
+}
+
+.platform-progress-track {
+  position: relative;
+  width: 100%;
+  height: 7px;
+  margin-top: 10px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.platform-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--success-solid);
+  transition: width 260ms ease;
+}
+
+.platform-progress-fill.is-warning {
+  background: var(--warning-solid);
+}
+
+.platform-progress-fill.is-critical {
+  background: var(--danger-solid);
+}
+
+.platform-progress-threshold {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--danger-text);
+  opacity: 0.55;
+}
+
+.platform-metric-breakdown {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.platform-metric-breakdown strong {
+  color: var(--ink);
+}
+
+.platform-threshold-hint {
+  margin-top: 2px;
+  font-size: 10px;
+  opacity: 0.82;
 }
 
 .platform-metric-header {
@@ -503,7 +696,7 @@
 
 @media (max-width: 1100px) {
   .platform-metrics-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

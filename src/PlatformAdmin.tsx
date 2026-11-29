@@ -54,6 +54,19 @@ function formatUptime(seconds: number): string {
   return `${s}s`
 }
 
+type AlertLevel = 'ok' | 'warning' | 'critical'
+
+function getLevelLabel(level?: AlertLevel): string {
+  if (level === 'critical') return 'CRÍTICO'
+  if (level === 'warning') return 'ALERTA'
+  return 'NORMAL'
+}
+
+function clampPercent(value: number | null | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0
+  return Math.min(100, Math.max(0, value))
+}
+
 const setError = (msg: string) => {
   if (msg) notifyError(msg)
 }
@@ -342,21 +355,206 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
         </div>
       </div>
 
-      {/* 1. CARDS SUPERIORES: TELEMETRIA E SAÚDE DO SISTEMA */}
+      {/* 1. ALERTAS CRÍTICOS DE INFRAESTRUTURA + CARDS SUPERIORES */}
+      {health?.alerts && health.alerts.length > 0 && (
+        <section
+          className={`platform-alerts-banner ${
+            health.alerts.some((a) => a.level === 'critical') ? 'is-critical' : 'is-warning'
+          }`}
+          role="alert"
+        >
+          <div className="platform-alerts-header">
+            <strong>
+              {health.alerts.some((a) => a.level === 'critical')
+                ? '🚨 ALERTA CRÍTICO DE INFRAESTRUTURA NA VPS'
+                : '⚠️ ALERTA PREVENTIVO DE RECURSOS NA VPS'}
+            </strong>
+            <span>
+              {health.alerts.length}{' '}
+              {health.alerts.length === 1 ? 'alerta ativo' : 'alertas ativos'}
+            </span>
+          </div>
+          <div className="platform-alerts-list">
+            {health.alerts.map((alert) => (
+              <div
+                key={`${alert.resource}-${alert.level}`}
+                className={`platform-alert-item is-${alert.level}`}
+              >
+                <div className="platform-alert-title-row">
+                  <span className={`platform-level-badge is-${alert.level}`}>
+                    {alert.level === 'critical' ? 'CRÍTICO' : 'ALERTA'} · {alert.currentPercent}%
+                  </span>
+                  <strong>{alert.title}</strong>
+                </div>
+                <p>{alert.message}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section className="platform-metrics-grid">
         {/* Status do Sistema */}
-        <div className="platform-metric-card">
-          <div className="platform-metric-header">
-            <span className="platform-metric-title">Saúde do Sistema</span>
-            <span className="platform-metric-icon">🟢</span>
-          </div>
-          <div className="platform-metric-value" style={{ color: 'var(--success-text)' }}>
-            {health?.status ? health.status.toUpperCase() : 'OPERACIONAL'}
-          </div>
-          <div className="platform-metric-meta">
-            Banco de Dados: <strong>{health?.databaseConnection ? 'Conectado' : 'Indisponível'}</strong>
-          </div>
-        </div>
+        {(() => {
+          const hasCritical =
+            health?.status === 'down' ||
+            Boolean(health?.alerts?.some((a) => a.level === 'critical'))
+          const hasWarning =
+            !hasCritical &&
+            (health?.status === 'degraded' ||
+              Boolean(health?.alerts?.some((a) => a.level === 'warning')))
+          const cardState = hasCritical ? 'is-critical' : hasWarning ? 'is-warning' : ''
+          const statusColor = hasCritical
+            ? 'var(--danger-text)'
+            : hasWarning
+              ? 'var(--warning-text)'
+              : 'var(--success-text)'
+          const statusIcon = hasCritical ? '🔴' : hasWarning ? '🟠' : '🟢'
+
+          return (
+            <div className={`platform-metric-card ${cardState}`}>
+              <div className="platform-metric-header">
+                <span className="platform-metric-title">Saúde do Sistema</span>
+                <span className="platform-metric-icon">{statusIcon}</span>
+              </div>
+              <div className="platform-metric-value" style={{ color: statusColor }}>
+                {health?.status ? health.status.toUpperCase() : 'OPERACIONAL'}
+              </div>
+              <div className="platform-metric-meta">
+                Banco de Dados: <strong>{health?.databaseConnection ? 'Conectado' : 'Indisponível'}</strong>
+                {health?.alerts && health.alerts.length > 0 && (
+                  <>
+                    {' '}· <strong>{health.alerts.length} alerta(s)</strong>
+                  </>
+                )}
+              </div>
+            </div>
+          )
+        })()}
+
+        {/* Memória RAM (VPS + Container + Limite) */}
+        {(() => {
+          const mem = health?.memory
+          const memLevel: AlertLevel = mem?.level ?? 'ok'
+          const hostPct = mem ? clampPercent(mem.hostPercent) : 0
+          const containerPct = mem?.containerPercent != null ? clampPercent(mem.containerPercent) : null
+          const barPct = mem ? Math.max(hostPct, containerPct ?? 0) : 0
+
+          return (
+            <div className={`platform-metric-card is-${memLevel}`}>
+              <div className="platform-metric-header">
+                <span className="platform-metric-title">Memória RAM · VPS & API</span>
+                <span className={`platform-level-badge is-${memLevel}`}>
+                  {getLevelLabel(memLevel)}
+                </span>
+              </div>
+              <div className="platform-metric-value-row">
+                <div className="platform-metric-value">
+                  {mem
+                    ? `${mem.hostUsedMb} / ${mem.hostTotalMb} MB`
+                    : health?.memoryUsageMb
+                      ? `${health.memoryUsageMb} MB`
+                      : '—'}
+                </div>
+                {mem && (
+                  <span className={`platform-metric-pct is-${memLevel}`}>
+                    {mem.hostPercent}%
+                  </span>
+                )}
+              </div>
+              {mem && (
+                <div className="platform-progress-track" title="Uso de RAM vs Limite da VPS (marcador em 85%)">
+                  <div
+                    className={`platform-progress-fill is-${memLevel}`}
+                    style={{ width: `${barPct}%` }}
+                  />
+                  <span className="platform-progress-threshold" style={{ left: '85%' }} />
+                </div>
+              )}
+              <div className="platform-metric-breakdown">
+                {mem ? (
+                  <>
+                    <div>
+                      Container API:{' '}
+                      <strong>
+                        {mem.containerLimitMb
+                          ? `${mem.containerUsedMb} / ${mem.containerLimitMb} MB (${mem.containerPercent}%)`
+                          : `${mem.containerUsedMb} MB`}
+                      </strong>
+                    </div>
+                    <div>
+                      Swap / ZRAM:{' '}
+                      <strong>
+                        {mem.swapTotalMb > 0
+                          ? `${mem.swapUsedMb} / ${mem.swapTotalMb} MB (${mem.swapPercent ?? 0}%)`
+                          : 'Desativado'}
+                      </strong>
+                    </div>
+                    <div className="platform-threshold-hint">
+                      Alerta ≥ 70% · Risco OOM ≥ 85%
+                    </div>
+                  </>
+                ) : (
+                  <div>Runtime Bun / Fastify Backend</div>
+                )}
+              </div>
+            </div>
+          )
+        })()}
+
+        {/* Armazenamento (Disco VPS + Banco + PDFs) */}
+        {(() => {
+          const st = health?.storage
+          const stLevel: AlertLevel = st?.level ?? 'ok'
+          const usedPct = st ? clampPercent(st.usedPercent) : 0
+
+          return (
+            <div className={`platform-metric-card is-${stLevel}`}>
+              <div className="platform-metric-header">
+                <span className="platform-metric-title">Armazenamento · Disco VPS</span>
+                <span className={`platform-level-badge is-${stLevel}`}>
+                  {getLevelLabel(stLevel)}
+                </span>
+              </div>
+              <div className="platform-metric-value-row">
+                <div className="platform-metric-value">
+                  {st ? `${st.usedGb} / ${st.totalGb} GB` : '—'}
+                </div>
+                {st && (
+                  <span className={`platform-metric-pct is-${stLevel}`}>
+                    {st.usedPercent}%
+                  </span>
+                )}
+              </div>
+              {st && (
+                <div className="platform-progress-track" title="Uso de disco vs Limite total da VPS (marcador em 85%)">
+                  <div
+                    className={`platform-progress-fill is-${stLevel}`}
+                    style={{ width: `${usedPct}%` }}
+                  />
+                  <span className="platform-progress-threshold" style={{ left: '85%' }} />
+                </div>
+              )}
+              <div className="platform-metric-breakdown">
+                {st ? (
+                  <>
+                    <div>
+                      Livre: <strong>{st.availableGb} GB</strong> · Banco: <strong>{st.databaseMb} MB</strong>
+                    </div>
+                    <div>
+                      PDFs (archives): <strong>{st.archivesMb} MB</strong>
+                    </div>
+                    <div className="platform-threshold-hint">
+                      Alerta ≥ 70% · Crítico ≥ 85%
+                    </div>
+                  </>
+                ) : (
+                  <div>Coleta de disco indisponível</div>
+                )}
+              </div>
+            </div>
+          )
+        })()}
 
         {/* Uptime Contínuo */}
         <div className="platform-metric-card">
@@ -369,20 +567,6 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
           </div>
           <div className="platform-metric-meta">
             Ambiente: <strong>{health?.environment || 'produção'}</strong>
-          </div>
-        </div>
-
-        {/* Memória RAM */}
-        <div className="platform-metric-card">
-          <div className="platform-metric-header">
-            <span className="platform-metric-title">Uso de Memória RAM</span>
-            <span className="platform-metric-icon">💾</span>
-          </div>
-          <div className="platform-metric-value">
-            {health?.memoryUsageMb ? `${health.memoryUsageMb} MB` : '—'}
-          </div>
-          <div className="platform-metric-meta">
-            Runtime Bun / Fastify Backend
           </div>
         </div>
 

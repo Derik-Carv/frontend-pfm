@@ -4,6 +4,10 @@ Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do si
 
 ## [0.15.0] - 2026-11-28
 
+- **Monitoramento alarmante de infraestrutura no Admin SaaS (`PlatformAdmin.tsx`, `PlatformAdmin.css`, `adminSystem.ts`):**
+  - Adicionado banner de alerta no topo (`ALERTA PREVENTIVO` / `ALERTA CRÍTICO`) e estados visuais `NORMAL` / `ALERTA` / `CRÍTICO` nos cards quando memória ou armazenamento atingem os limites (`>= 70%` alerta, `>= 85%` crítico, `>= 55%/80%` swap).
+  - Card de **Memória RAM · VPS & API** agora exibe uso vs limite real da VPS, barra de progresso com marcador de risco OOM (`85%`), consumo/limite do container da API e uso de Swap/ZRAM.
+  - Adicionado card de **Armazenamento · Disco VPS** com uso vs limite total do disco, espaço livre, tamanho do banco PostgreSQL e tamanho da pasta de PDFs (`archives/`), reorganizando o grid superior para `3x2`.
 - **Seletor de Espaços (`WorkspacePicker`), Conta Pessoal in-app e tratamento explícito de erros de API:**
   - Adicionado `WorkspacePicker` pós-login para usuários com múltiplos espaços (Matriz consolidada, Filiais e Espaço Pessoal CPF), além de criação de Conta Pessoal (CPF) in-app via `POST /companies/personal` tanto no seletor inicial quanto no `CompanySelector`.
   - Melhorada a camada `src/services/api.ts` com classificação tipada de falhas (`network`, `route`, `server`, `http`) e banners visíveis `.api-error-banner` com botão "Tentar novamente" no `Dashboard`, `FinancePanel`, `Management`, `NfPanel` e `WorkspacePicker`.

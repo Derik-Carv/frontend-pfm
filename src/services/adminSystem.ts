@@ -1,11 +1,51 @@
 import { apiRequest } from './api'
 
+export type ResourceAlertLevel = 'ok' | 'warning' | 'critical'
+
+export type ResourceAlert = {
+  resource: 'host_ram' | 'container_ram' | 'swap' | 'storage'
+  level: 'warning' | 'critical'
+  title: string
+  message: string
+  currentPercent: number
+}
+
+export type SystemMemoryTelemetry = {
+  hostUsedMb: number
+  hostTotalMb: number
+  hostAvailableMb: number
+  hostPercent: number
+  hostLevel: ResourceAlertLevel
+  containerUsedMb: number
+  containerLimitMb: number | null
+  containerPercent: number | null
+  containerLevel: ResourceAlertLevel
+  swapUsedMb: number
+  swapTotalMb: number
+  swapPercent: number | null
+  swapLevel: ResourceAlertLevel
+  level: ResourceAlertLevel
+}
+
+export type SystemStorageTelemetry = {
+  usedGb: number
+  totalGb: number
+  availableGb: number
+  usedPercent: number
+  archivesMb: number
+  databaseMb: number
+  level: ResourceAlertLevel
+}
+
 export type SystemHealth = {
-  status: 'healthy' | 'unhealthy' | string
+  status: 'healthy' | 'degraded' | 'down' | 'unhealthy' | string
   uptimeSeconds: number
   databaseConnection: boolean
   memoryUsageMb: number
   environment: string
+  memory?: SystemMemoryTelemetry
+  storage?: SystemStorageTelemetry
+  alerts?: ResourceAlert[]
 }
 
 export type SystemStats = {
