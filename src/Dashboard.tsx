@@ -57,6 +57,7 @@ type DashboardProps = {
   token: string
   theme: Theme
   onThemeChange: (theme: Theme) => void
+  onOpenWorkspacePicker?: () => void
   onLogout: () => void
 }
 
@@ -67,7 +68,9 @@ function tokenRole(token: string): Role {
   try {
     const encodedPayload = token.split('.')[1]
     if (!encodedPayload) return ''
-    const payload = JSON.parse(atob(encodedPayload.replace(/-/g, '+').replace(/_/g, '/')))
+    const normalized = encodedPayload.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4)
+    const payload = JSON.parse(atob(padded))
     return typeof payload.role === 'string' ? payload.role : ''
   } catch {
     return ''
@@ -200,11 +203,9 @@ const setDetailError = (msg: string) => {
   if (msg) notifyError(msg)
 }
 
-function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
-  const role = tokenRole(token)
-  const isPlatformAdmin = role === 'administrator'
-  const isCompanyAdmin = role === 'company_admin'
-  const collaboratorView = role === 'colaborator' || role === ''
+function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogout }: DashboardProps) {
+  const baseRole = tokenRole(token)
+  const isPlatformAdmin = baseRole === 'administrator'
   const [overview, setOverview] = useState<Overview | null>(null)
   const [services, setServices] = useState<Service[]>([])
   const [pagination, setPagination] = useState<Pagination>({ page: 1, limit: 10, total: 0, totalPages: 0, hasMore: false })
@@ -216,6 +217,7 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
   const [currentPage, setCurrentPage] = useState(1)
   const [detail, setDetail] = useState<Detail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
+  const [loadErrorMessage, setLoadErrorMessage] = useState('')
   const [selectedArea, setActiveArea] = useState<'overview' | 'services' | 'clients' | 'nf' | 'finance' | 'company' | 'admin' | 'privacy'>(
     isPlatformAdmin ? 'admin' : 'overview',
   )
@@ -224,6 +226,9 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
   )
   const [allowManualFinanceCodes, setAllowManualFinanceCodes] = useState(false)
   const isPersonalAccount = accountType === 'personal'
+  const role = isPersonalAccount && !isPlatformAdmin ? 'company_admin' : baseRole
+  const isCompanyAdmin = role === 'company_admin'
+  const collaboratorView = role === 'colaborator' || role === ''
   const isOverviewLoading = !isPlatformAdmin && !isPersonalAccount && overviewLoadingState
   const activeArea = isPlatformAdmin
     ? (selectedArea === 'privacy' ? 'privacy' : 'admin')
@@ -270,6 +275,7 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
 
     async function loadDashboard() {
       setOverviewLoadingState(true)
+      setLoadErrorMessage('')
       const headers = { Authorization: `Bearer ${token}` }
       try {
         const overviewResult = await apiRequest<{ data: Overview }>('/home/services/index', { headers })
@@ -281,7 +287,9 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
           onLogout()
           return
         }
-        setLoadError(error instanceof Error ? error.message : 'Não foi possível carregar o painel analítico.')
+        const message = error instanceof Error ? error.message : 'Não foi possível carregar o painel analítico.'
+        setLoadErrorMessage(message)
+        setLoadError(message)
       } finally {
         if (active) setOverviewLoadingState(false)
       }
@@ -301,6 +309,7 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
       }
       setIsLoading(true)
       setLoadError('')
+      setLoadErrorMessage('')
 
       if (collaboratorView) {
         setServices([])
@@ -323,7 +332,9 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
           onLogout()
           return
         }
-        setLoadError(error instanceof Error ? error.message : 'Não foi possível carregar os serviços.')
+        const message = error instanceof Error ? error.message : 'Não foi possível carregar os serviços.'
+        setLoadErrorMessage(message)
+        setLoadError(message)
         setServices([])
         setPagination({ page: currentPage, limit: pageSize, total: 0, totalPages: 0, hasMore: false })
       } finally {
@@ -525,9 +536,10 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
               onAccountTypeChange={setAccountType}
               onAllowManualCodesChange={setAllowManualFinanceCodes}
               onLogout={onLogout}
+              onOpenWorkspacePicker={onOpenWorkspacePicker}
               onTenantChanged={() => setRefreshing((val) => val + 1)}
               refreshKey={refreshing}
-              role={role}
+              role={baseRole}
               token={token}
             />
           )}
@@ -551,6 +563,22 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
             <span aria-hidden="true">↻</span> Sincronizar dados
           </button>
         </section>
+
+        {loadErrorMessage && (
+          <div className="api-error-banner" role="alert">
+            <div className="api-error-banner-body">
+              <strong>Falha ao carregar dados da API</strong>
+              <span>{loadErrorMessage}</span>
+            </div>
+            <button
+              className="api-error-retry"
+              onClick={() => setRefreshing((value) => value + 1)}
+              type="button"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        )}
 
         {/* 1.5 Filtros Globais Analíticos */}
         <section className="bi-toolbar" aria-label="Filtros analíticos interativos">
@@ -777,7 +805,11 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
                       </button>
                     )
                   })}
-                  {!highValues.length && <p className="dashboard-empty">Nenhum serviço encontrado.</p>}
+                  {!highValues.length && (
+                    <p className="dashboard-empty">
+                      {loadErrorMessage ? 'Dados indisponíveis por falha na API.' : 'Nenhum serviço cadastrado ainda.'}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -805,7 +837,11 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
                 selectedId={crossSelectedServiceId}
                 services={recent}
               />
-            ) : <p className="dashboard-empty">Nenhum serviço encontrado.</p>}
+            ) : (
+              <p className="dashboard-empty">
+                {loadErrorMessage ? 'Dados indisponíveis por falha na API.' : 'Nenhum serviço cadastrado ainda.'}
+              </p>
+            )}
             <p className="dashboard-chart-note">Clique em uma barra para aplicar filtro cruzado nos demais componentes.</p>
           </article>
 
@@ -831,7 +867,11 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
                 selectedId={crossSelectedServiceId}
                 services={oldest}
               />
-            ) : <p className="dashboard-empty">Nenhum serviço encontrado.</p>}
+            ) : (
+              <p className="dashboard-empty">
+                {loadErrorMessage ? 'Dados indisponíveis por falha na API.' : 'Nenhum serviço cadastrado ainda.'}
+              </p>
+            )}
             <p className="dashboard-chart-note">Clique em uma barra para aplicar filtro cruzado nos demais componentes.</p>
           </article>
         </section>
@@ -992,7 +1032,11 @@ function Dashboard({ token, theme, onThemeChange, onLogout }: DashboardProps) {
                 {!isLoading && !pageServices.length && (
                   <tr>
                     <td className="dashboard-table-empty" colSpan={5}>
-                      {hasActiveFilters ? 'Nenhum serviço corresponde aos filtros analíticos selecionados.' : 'Nenhum serviço disponível.'}
+                      {loadErrorMessage
+                        ? 'Não foi possível carregar os serviços devido a uma falha na API.'
+                        : hasActiveFilters
+                          ? 'Nenhum serviço corresponde aos filtros analíticos selecionados.'
+                          : 'Nenhum serviço cadastrado neste espaço ainda.'}
                     </td>
                   </tr>
                 )}

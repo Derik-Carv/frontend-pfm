@@ -66,6 +66,17 @@ export async function updateMyCompanySettings(
   })
 }
 
+export async function createPersonalWorkspace(
+  token: string,
+  payload: { tradeName?: string } = {},
+): Promise<{ message: string; company: Company }> {
+  return apiRequest('/companies/personal', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  })
+}
+
 export type CompanyUser = {
   id: string
   name: string

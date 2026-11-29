@@ -39,10 +39,22 @@ export async function extractNfFields(file: File): Promise<NfPdfExtraction> {
   if (file.size === 0 || file.size > MAX_PDF_BYTES) {
     throw new Error('O arquivo PDF deve ter entre 1 byte e 10 MB.')
   }
+  const buffer = await file.arrayBuffer()
+  const header = new Uint8Array(buffer.slice(0, 5))
+  const isPdfMagic =
+    header[0] === 0x25 && // %
+    header[1] === 0x50 && // P
+    header[2] === 0x44 && // D
+    header[3] === 0x46 && // F
+    header[4] === 0x2d // -
+  if (!isPdfMagic) {
+    throw new Error('O arquivo selecionado não possui assinatura PDF válida.')
+  }
   const pdfjs = await import('pdfjs-dist')
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
   const loadingTask = pdfjs.getDocument({
-    data: await file.arrayBuffer(),
+    data: buffer,
+    enableXfa: false,
   })
   const pdf = await loadingTask.promise
   const pageTexts: string[] = []

@@ -133,6 +133,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
   const [limit, setLimit] = useState(20)
   const [refreshKey, setRefreshKey] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
+  const [loadErrorMessage, setLoadErrorMessage] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [isLoadingClients, setIsLoadingClients] = useState(false)
   const [clients, setClients] = useState<Client[]>([])
@@ -178,12 +179,8 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
           onLogout()
           return
         }
-        if (serviceError instanceof Error && 'status' in serviceError && serviceError.status === 404) {
-          setServices([])
-          setServicesLoadError('Este cliente ainda não possui serviços ativos.')
-        } else {
-          setServicesLoadError(responseMessage(serviceError))
-        }
+        setServices([])
+        setServicesLoadError(responseMessage(serviceError))
       } finally {
         if (active) setIsLoadingServices(false)
       }
@@ -217,6 +214,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
     async function loadNotes() {
       setIsLoading(true)
       setError('')
+      setLoadErrorMessage('')
       const query = new URLSearchParams({ page: String(page), limit: String(limit), status: filters.status })
       if (filters.note_number) query.set('note_number', filters.note_number)
       if (filters.access_key) query.set('access_key', filters.access_key)
@@ -236,7 +234,9 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
           onLogout()
           return
         }
-        setError(responseMessage(loadError))
+        const message = responseMessage(loadError)
+        setLoadErrorMessage(message)
+        setError(message)
         setNotes([])
         setPagination({ page, limit, total: 0, totalPages: 0, hasMore: false })
       } finally {
@@ -662,6 +662,21 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
       </form>
 
       <div className="nf-list-heading"><div><p className="dashboard-card-index">REGISTROS FISCAIS</p><h3>Notas {filters.status === 'active' ? 'ativas' : filters.status === 'inactive' ? 'inativas' : 'canceladas'}</h3></div><button className="nf-refresh" disabled={isLoading} onClick={() => setRefreshKey((key) => key + 1)} type="button" title="Atualizar lista">Atualizar</button></div>
+      {loadErrorMessage && (
+        <div className="api-error-banner" role="alert">
+          <div className="api-error-banner-body">
+            <strong>Falha ao carregar notas fiscais da API</strong>
+            <span>{loadErrorMessage}</span>
+          </div>
+          <button
+            className="api-error-retry"
+            onClick={() => setRefreshKey((v) => v + 1)}
+            type="button"
+          >
+            Tentar novamente
+          </button>
+        </div>
+      )}
       <div className="dashboard-table-scroll nf-table-scroll" role="region" aria-label="Lista de notas fiscais" tabIndex={0}>
         <table className="dashboard-table nf-table">
           <thead>
@@ -758,7 +773,15 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
             </td></tr>}
             </Fragment>
             })}
-            {!isLoading && !notes.length && <tr><td className="dashboard-table-empty" colSpan={4}>Nenhuma nota fiscal encontrada.</td></tr>}
+            {!isLoading && !notes.length && (
+              <tr>
+                <td className="dashboard-table-empty" colSpan={4}>
+                  {loadErrorMessage
+                    ? 'Não foi possível carregar as notas fiscais devido a uma falha na API.'
+                    : 'Nenhuma nota fiscal cadastrada neste espaço ainda.'}
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

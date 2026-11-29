@@ -1,12 +1,27 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { apiRequest, clearTenantContext } from './services/api'
+import { apiRequest, clearTenantContext, getSelectedCompanyId, setTenantContext } from './services/api'
+import { getMyCompanies, type Company } from './services/companies'
 import { acceptLegalDocuments, getPrivacyMe, getPublicLegalMetadata } from './services/privacy'
 import { notifyError, notifySuccess } from './services/toast'
 import { LegalDocumentsModal, type LegalDocKind } from './LegalDocumentsModal'
 import PlatformPresentation from './PlatformPresentation'
 import Dashboard from './Dashboard'
+import { WorkspacePicker } from './WorkspacePicker'
 import { APP_VERSION_LABEL } from './version'
 import './App.css'
+
+function decodeJwtRole(jwtToken: string): string {
+  try {
+    const encodedPayload = jwtToken.split('.')[1]
+    if (!encodedPayload) return ''
+    const normalized = encodedPayload.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4)
+    const payload = JSON.parse(atob(padded))
+    return typeof payload.role === 'string' ? payload.role : ''
+  } catch {
+    return ''
+  }
+}
 
 type Screen = 'login' | 'register' | 'forgot' | 'presentation'
 type Theme = 'dark' | 'light'
@@ -61,6 +76,11 @@ function App() {
   const [legalModalDoc, setLegalModalDoc] = useState<LegalDocKind | null>(null)
   const [legalAgreeChecked, setLegalAgreeChecked] = useState(false)
   const [dpoEmail, setDpoEmail] = useState('')
+  const [selectedCompanyIdState, setSelectedCompanyIdState] = useState<string | null>(() => getSelectedCompanyId())
+  const [workspaceCompanies, setWorkspaceCompanies] = useState<Company[] | null>(null)
+  const [workspaceMother, setWorkspaceMother] = useState(false)
+  const [workspaceLoadError, setWorkspaceLoadError] = useState('')
+  const [workspaceRetryKey, setWorkspaceRetryKey] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -121,6 +141,8 @@ function App() {
         },
       )
       clearTenantContext()
+      setSelectedCompanyIdState(null)
+      setWorkspaceCompanies(null)
       localStorage.setItem('token', result.token)
       setToken(result.token)
       setUsername(loginUsername)
@@ -177,7 +199,7 @@ function App() {
     }
 
     try {
-      await apiRequest<{ message: string; expiresInMinutes: number }>('/public/company-requests/request-code', {
+      const res = await apiRequest<{ message: string; expiresInMinutes: number }>('/public/company-requests/request-code', {
         method: 'POST',
         body: JSON.stringify(
           registerAccountType === 'personal'
@@ -198,7 +220,7 @@ function App() {
       setCompanyDraft(draft)
       setRegisterCode('')
       setRegisterStep('code')
-      showMessage(`Código de verificação enviado para ${draft.adminEmail}. Válido por 15 minutos.`)
+      showMessage(res.message)
     } catch (error) {
       showMessage(
         error instanceof Error ? error.message : 'Não foi possível enviar o código de verificação.',
@@ -214,7 +236,7 @@ function App() {
     setIsLoading(true)
     showMessage('')
     try {
-      await apiRequest<{ message: string; expiresInMinutes: number }>('/public/company-requests/request-code', {
+      const res = await apiRequest<{ message: string; expiresInMinutes: number }>('/public/company-requests/request-code', {
         method: 'POST',
         body: JSON.stringify(
           companyDraft.accountType === 'personal'
@@ -232,7 +254,7 @@ function App() {
               },
         ),
       })
-      showMessage(`Novo código enviado para ${companyDraft.adminEmail}.`)
+      showMessage(res.message)
     } catch (error) {
       showMessage(
         error instanceof Error ? error.message : 'Não foi possível reenviar o código.',
@@ -410,12 +432,63 @@ function App() {
     localStorage.removeItem('token')
     localStorage.removeItem('passwordChangeRequired')
     localStorage.removeItem('legalAcceptanceRequired')
+    setSelectedCompanyIdState(null)
+    setWorkspaceCompanies(null)
     setToken(null)
     setPasswordChangeRequired(false)
     setLegalAcceptanceRequired(false)
     setScreen('login')
     showMessage('Você saiu da sua conta.')
   }, [])
+
+  const sessionRole = token ? decodeJwtRole(token) : ''
+  const needsWorkspaceSelection = Boolean(
+    token &&
+    !passwordChangeRequired &&
+    !legalAcceptanceRequired &&
+    sessionRole !== 'administrator' &&
+    !selectedCompanyIdState,
+  )
+
+  useEffect(() => {
+    if (!token || !needsWorkspaceSelection) return
+    let active = true
+    void getMyCompanies(token)
+      .then((res) => {
+        if (!active) return
+        setWorkspaceLoadError('')
+        if (res.companies.length === 1 && res.companies[0]) {
+          setTenantContext(res.companies[0].id, 'single')
+          setSelectedCompanyIdState(res.companies[0].id)
+          setWorkspaceCompanies(res.companies)
+          setWorkspaceMother(res.isMother)
+          return
+        }
+        setWorkspaceCompanies(res.companies)
+        setWorkspaceMother(res.isMother)
+      })
+      .catch((error) => {
+        if (!active) return
+        if (error instanceof Error && 'status' in error && error.status === 401) {
+          handleLogout()
+          return
+        }
+        setWorkspaceLoadError(
+          error instanceof Error ? error.message : 'Não foi possível carregar seus espaços.',
+        )
+        setWorkspaceCompanies([])
+      })
+    return () => {
+      active = false
+    }
+  }, [token, needsWorkspaceSelection, handleLogout, workspaceRetryKey])
+
+  function handleOpenWorkspacePicker() {
+    clearTenantContext()
+    setWorkspaceLoadError('')
+    setWorkspaceCompanies(null)
+    setSelectedCompanyIdState(null)
+  }
 
   useEffect(() => {
     if (!token) return
@@ -495,7 +568,50 @@ function App() {
   return (
     <>
       {token && !passwordChangeRequired && !legalAcceptanceRequired ? (
-        <Dashboard onLogout={handleLogout} onThemeChange={setTheme} theme={theme} token={token} />
+        needsWorkspaceSelection ? (
+          workspaceCompanies === null ? (
+            <main className="workspace-picker-shell">
+              <section className="workspace-picker-card">
+                <p className="eyebrow">CARREGANDO</p>
+                <h1>Identificando suas empresas e espaços...</h1>
+                <p className="workspace-picker-subtitle">Aguarde um instante.</p>
+              </section>
+            </main>
+          ) : (
+            <WorkspacePicker
+              companies={workspaceCompanies}
+              isMother={workspaceMother}
+              loadError={workspaceLoadError}
+              onLogout={handleLogout}
+              onPersonalCreated={(created) => {
+                setTenantContext(created.id, 'single')
+                setWorkspaceCompanies((prev) => (prev ? [...prev, created] : [created]))
+                setSelectedCompanyIdState(created.id)
+              }}
+              onRetry={() => {
+                setWorkspaceLoadError('')
+                setWorkspaceCompanies(null)
+                setWorkspaceRetryKey((v) => v + 1)
+              }}
+              onSelect={(companyId, scope) => {
+                setTenantContext(companyId, scope)
+                setSelectedCompanyIdState(companyId)
+              }}
+              onThemeChange={setTheme}
+              role={sessionRole}
+              theme={theme}
+              token={token}
+            />
+          )
+        ) : (
+          <Dashboard
+            onLogout={handleLogout}
+            onOpenWorkspacePicker={handleOpenWorkspacePicker}
+            onThemeChange={setTheme}
+            theme={theme}
+            token={token}
+          />
+        )
       ) : token && !passwordChangeRequired && legalAcceptanceRequired ? (
         <main className="auth-shell">
           <div className="theme-switch" role="group" aria-label="Tema da tela">
@@ -723,6 +839,9 @@ function App() {
                           name="tradeName"
                           placeholder="Ex.: Minhas Finanças ou meu nome"
                         />
+                        <p className="password-guidance" style={{ marginBottom: 4 }}>
+                          Já possui login em alguma empresa no PFM? Entre com sua conta normal e clique em <strong>Criar Conta Pessoal (CPF)</strong> dentro do painel.
+                        </p>
                       </>
                     )}
                     <div className="field-row">

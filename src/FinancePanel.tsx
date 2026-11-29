@@ -194,6 +194,7 @@ export default function FinancePanel({
 
   const [subTab, setSubTab] = useState<FinanceSubTab>('summary')
   const [isLoading, setIsLoading] = useState(true)
+  const [loadErrorMessage, setLoadErrorMessage] = useState('')
   const [isMutating, setIsMutating] = useState(false)
 
   // Core data
@@ -311,9 +312,23 @@ export default function FinancePanel({
     [onLogout],
   )
 
+  const handleLoadError = useCallback(
+    (err: unknown, fallback: string) => {
+      if (err instanceof ApiRequestError && err.status === 401) {
+        onLogout()
+        return
+      }
+      const message = err instanceof Error ? err.message : fallback
+      setLoadErrorMessage(message)
+      setError(message)
+    },
+    [onLogout],
+  )
+
   const loadCoreAndReports = useCallback(async () => {
     setIsLoading(true)
     setError('')
+    setLoadErrorMessage('')
     try {
       const [accRes, catRes, ccRes, cfRes, agingRes] = await Promise.all([
         listFinancialAccounts(token),
@@ -336,13 +351,14 @@ export default function FinancePanel({
         setSettleAccountId((prev) => prev || firstActive.id)
       }
     } catch (err) {
-      handleApiError(err, 'Não foi possível carregar os dados financeiros.')
+      handleLoadError(err, 'Não foi possível carregar os dados financeiros.')
     } finally {
       setIsLoading(false)
     }
-  }, [cashflowFrom, cashflowTo, handleApiError, token])
+  }, [cashflowFrom, cashflowTo, handleLoadError, token])
 
   const loadEntries = useCallback(async () => {
+    setLoadErrorMessage('')
     try {
       const res = await listFinancialEntries(token, {
         page: entriesPage,
@@ -356,9 +372,9 @@ export default function FinancePanel({
       setEntriesTotalPages(res.pagination.totalPages)
       setEntriesTotal(res.pagination.total)
     } catch (err) {
-      handleApiError(err, 'Não foi possível carregar os títulos financeiros.')
+      handleLoadError(err, 'Não foi possível carregar os títulos financeiros.')
     }
-  }, [entriesPage, filterCategoryId, filterSearch, filterStatus, filterType, handleApiError, token])
+  }, [entriesPage, filterCategoryId, filterSearch, filterStatus, filterType, handleLoadError, token])
 
   useEffect(() => {
     let active = true
@@ -385,10 +401,11 @@ export default function FinancePanel({
           setSettleAccountId((prev) => prev || firstActive.id)
         }
         setError('')
+        setLoadErrorMessage('')
       })
       .catch((err) => {
         if (!active) return
-        handleApiError(err, 'Não foi possível carregar os dados financeiros.')
+        handleLoadError(err, 'Não foi possível carregar os dados financeiros.')
       })
       .finally(() => {
         if (active) setIsLoading(false)
@@ -396,7 +413,7 @@ export default function FinancePanel({
     return () => {
       active = false
     }
-  }, [cashflowFrom, cashflowTo, handleApiError, token])
+  }, [cashflowFrom, cashflowTo, handleLoadError, token])
 
   useEffect(() => {
     let active = true
@@ -413,15 +430,16 @@ export default function FinancePanel({
         setEntries(res.entries)
         setEntriesTotalPages(res.pagination.totalPages)
         setEntriesTotal(res.pagination.total)
+        setLoadErrorMessage('')
       })
       .catch((err) => {
         if (!active) return
-        handleApiError(err, 'Não foi possível carregar os títulos financeiros.')
+        handleLoadError(err, 'Não foi possível carregar os títulos financeiros.')
       })
     return () => {
       active = false
     }
-  }, [entriesPage, filterCategoryId, filterSearch, filterStatus, filterType, handleApiError, token])
+  }, [entriesPage, filterCategoryId, filterSearch, filterStatus, filterType, handleLoadError, token])
 
   async function refreshEntryDetail(entryId: string) {
     try {
@@ -748,7 +766,7 @@ export default function FinancePanel({
       const list = svcRes.myServicesList?.list ?? []
       setServiceOptions(list)
       setNfOptions(notesRes.notes ?? [])
-      if (list.length > 0) setSelectedServiceId(list[0].id)
+      setSelectedServiceId(list.length > 0 ? list[0].id : '')
     } catch (err) {
       handleApiError(err, 'Falha ao carregar serviços para faturamento.')
     }
@@ -935,6 +953,22 @@ export default function FinancePanel({
           </button>
         </div>
       </header>
+
+      {loadErrorMessage && (
+        <div className="api-error-banner" role="alert">
+          <div className="api-error-banner-body">
+            <strong>Falha ao carregar dados financeiros da API</strong>
+            <span>{loadErrorMessage}</span>
+          </div>
+          <button
+            className="api-error-retry"
+            onClick={() => void Promise.all([loadCoreAndReports(), loadEntries()])}
+            type="button"
+          >
+            Tentar novamente
+          </button>
+        </div>
+      )}
 
       <nav className="fin-subnav" role="tablist" aria-label="Seções do módulo financeiro">
         <button
@@ -1165,7 +1199,9 @@ export default function FinancePanel({
                 {entries.length === 0 ? (
                   <tr>
                     <td colSpan={6} style={{ textAlign: 'center', color: 'var(--muted)' }}>
-                      Nenhum título encontrado para os filtros atuais.
+                      {loadErrorMessage
+                        ? 'Não foi possível carregar os títulos devido a uma falha na API.'
+                        : 'Nenhum título financeiro encontrado.'}
                     </td>
                   </tr>
                 ) : (
@@ -1826,11 +1862,15 @@ export default function FinancePanel({
                   required
                   value={selectedServiceId}
                 >
-                  {serviceOptions.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.serviceName} (R$ {String(s.price)})
-                    </option>
-                  ))}
+                  {serviceOptions.length === 0 ? (
+                    <option value="">Nenhum serviço cadastrado neste espaço ainda</option>
+                  ) : (
+                    serviceOptions.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.serviceName} (R$ {String(s.price)})
+                      </option>
+                    ))
+                  )}
                 </select>
               </label>
               {!isPersonal && (

@@ -105,6 +105,7 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
   const [expandedClientId, setExpandedClientId] = useState<string | null>(null)
   const [expandedServiceId, setExpandedServiceId] = useState<string | null>(null)
   const [reloadCount, setReloadCount] = useState(0)
+  const [loadErrorMessage, setLoadErrorMessage] = useState('')
 
   const canManageServices = serviceRoles.includes(role)
   const canViewClients = clientRoles.includes(role)
@@ -118,6 +119,7 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
     async function loadView() {
       setIsLoading(true)
       setError('')
+      setLoadErrorMessage('')
       setNotice('')
       setServiceForm(null)
       setClientForm(null)
@@ -165,7 +167,9 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
           onLogout()
           return
         }
-        setError(loadError instanceof Error ? loadError.message : 'Não foi possível carregar os dados.')
+        const message = loadError instanceof Error ? loadError.message : 'Não foi possível carregar os dados.'
+        setLoadErrorMessage(message)
+        setError(message)
       } finally {
         if (active) setIsLoading(false)
       }
@@ -367,6 +371,22 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
       {!canManageServices && view === 'services' && <p className="management-empty">Seu perfil não possui acesso à listagem de serviços nesta área.</p>}
       {!canViewClients && view === 'clients' && <p className="management-empty">Seu perfil não possui acesso à listagem de clientes.</p>}
 
+      {loadErrorMessage && (
+        <div className="api-error-banner" role="alert">
+          <div className="api-error-banner-body">
+            <strong>Falha ao carregar {view === 'services' ? 'serviços' : 'clientes'} da API</strong>
+            <span>{loadErrorMessage}</span>
+          </div>
+          <button
+            className="api-error-retry"
+            onClick={() => setReloadCount((v) => v + 1)}
+            type="button"
+          >
+            Tentar novamente
+          </button>
+        </div>
+      )}
+
       {serviceForm && view === 'services' && (
         <form className="management-form" onSubmit={submitService}>
           <div className="management-form-heading"><div><p className="dashboard-card-index">{serviceForm === 'create' ? 'NOVO REGISTRO' : 'ATUALIZAÇÃO'}</p><h3>{serviceForm === 'create' ? 'Cadastrar serviço' : `Editar ${serviceForm.serviceName}`}</h3></div><button className="dashboard-close" onClick={closeForms} type="button" aria-label="Fechar formulário">×</button></div>
@@ -487,7 +507,17 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
                   </Fragment>
                 )
               })}
-              {!filteredServices.length && <tr><td className="dashboard-table-empty" colSpan={4}>{search ? 'Nenhum serviço corresponde à busca.' : 'Nenhum serviço disponível.'}</td></tr>}
+              {!filteredServices.length && (
+                <tr>
+                  <td className="dashboard-table-empty" colSpan={4}>
+                    {loadErrorMessage
+                      ? 'Não foi possível carregar os dados devido a uma falha na API.'
+                      : search
+                        ? 'Nenhum serviço corresponde à busca.'
+                        : 'Nenhum serviço cadastrado neste espaço ainda.'}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -609,7 +639,17 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
                   </Fragment>
                 )
               })}
-              {!filteredClients.length && <tr><td className="dashboard-table-empty" colSpan={4}>{search ? 'Nenhum cliente corresponde à busca nesta página.' : 'Nenhum cliente cadastrado.'}</td></tr>}
+              {!filteredClients.length && (
+                <tr>
+                  <td className="dashboard-table-empty" colSpan={4}>
+                    {loadErrorMessage
+                      ? 'Não foi possível carregar os dados devido a uma falha na API.'
+                      : search
+                        ? 'Nenhum cliente corresponde à busca nesta página.'
+                        : 'Nenhum cliente cadastrado neste espaço ainda.'}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

@@ -2,6 +2,13 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.15.0] - 2026-11-28
+
+- **Seletor de Espaços (`WorkspacePicker`), Conta Pessoal in-app e tratamento explícito de erros de API:**
+  - Adicionado `WorkspacePicker` pós-login para usuários com múltiplos espaços (Matriz consolidada, Filiais e Espaço Pessoal CPF), além de criação de Conta Pessoal (CPF) in-app via `POST /companies/personal` tanto no seletor inicial quanto no `CompanySelector`.
+  - Melhorada a camada `src/services/api.ts` com classificação tipada de falhas (`network`, `route`, `server`, `http`) e banners visíveis `.api-error-banner` com botão "Tentar novamente" no `Dashboard`, `FinancePanel`, `Management`, `NfPanel` e `WorkspacePicker`.
+  - Hardening de segurança: validação de magic bytes `%PDF-` e `enableXfa: false` no parser `pdfjs-dist` (`nfPdf.ts`), além de normalização de padding base64url na decodificação de payload JWT.
+
 ## [0.14.2] - 2026-11-28
 
 - Versão alinhada com o release `v0.14.2` do backend (sincronização do Nginx de produção e hardening de PDF). Headers de segurança do domínio `pfm.derikdev.cloud` verificados em produção (CSP, HSTS, `X-Frame-Options`, `Permissions-Policy`, `Referrer-Policy`, `nosniff`).

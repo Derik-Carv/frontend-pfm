@@ -27,16 +27,78 @@ export function clearTenantContext() {
   localStorage.removeItem(STORAGE_VIEW_SCOPE_KEY)
 }
 
+export type ApiErrorKind = 'network' | 'route' | 'server' | 'http'
+
 export class ApiRequestError extends Error {
   readonly status: number
   readonly responseBody: unknown
+  readonly kind: ApiErrorKind
+  readonly path: string
 
-  constructor(message: string, status: number, responseBody: unknown) {
+  constructor(
+    message: string,
+    status: number,
+    responseBody: unknown,
+    kind: ApiErrorKind = 'http',
+    path = '',
+  ) {
     super(message)
     this.name = 'ApiRequestError'
     this.status = status
     this.responseBody = responseBody
+    this.kind = kind
+    this.path = path
   }
+}
+
+function cleanApiPath(path: string): string {
+  return path.split('?')[0] || path
+}
+
+function buildHttpError(
+  status: number,
+  data: unknown,
+  path: string,
+): ApiRequestError {
+  const endpoint = cleanApiPath(path)
+  const serverMessage =
+    typeof data === 'object' &&
+    data !== null &&
+    'message' in data &&
+    typeof data.message === 'string'
+      ? data.message
+      : null
+
+  if (
+    status === 404 &&
+    (data === null || (serverMessage !== null && /^Route\s+\w+:/.test(serverMessage)))
+  ) {
+    return new ApiRequestError(
+      `Rota da API não encontrada (HTTP 404 em ${endpoint}). Reporte este detalhe ao suporte.`,
+      404,
+      data,
+      'route',
+      endpoint,
+    )
+  }
+
+  if (status >= 500) {
+    return new ApiRequestError(
+      `Erro de comunicação/servidor na API (HTTP ${status} em ${endpoint}). Tente novamente ou reporte ao suporte.`,
+      status,
+      data,
+      'server',
+      endpoint,
+    )
+  }
+
+  return new ApiRequestError(
+    serverMessage || `A solicitação falhou (HTTP ${status} em ${endpoint}).`,
+    status,
+    data,
+    'http',
+    endpoint,
+  )
 }
 
 export async function apiRequest<T>(
@@ -44,6 +106,7 @@ export async function apiRequest<T>(
   options: RequestInit = {},
 ): Promise<T> {
   let response: Response
+  const endpoint = cleanApiPath(path)
 
   try {
     const headers = new Headers(options.headers)
@@ -72,23 +135,26 @@ export async function apiRequest<T>(
       headers,
     })
   } catch {
-    throw new Error('Não foi possível conectar à API. Verifique se o backend está ativo.')
+    throw new ApiRequestError(
+      `Falha de comunicação com a API (sem resposta do servidor em ${endpoint}). Verifique sua conexão ou se o servidor está ativo.`,
+      0,
+      null,
+      'network',
+      endpoint,
+    )
   }
 
   const data: unknown = await response.json().catch(() => null)
 
   if (!response.ok) {
-    const errorMessage =
-      typeof data === 'object' && data !== null && 'message' in data && typeof data.message === 'string'
-        ? data.message
-        : `A solicitação falhou (${response.status}).`
-    throw new ApiRequestError(errorMessage, response.status, data)
+    throw buildHttpError(response.status, data, path)
   }
 
   return data as T
 }
 
 export async function apiFileRequest(path: string, token: string) {
+  const endpoint = cleanApiPath(path)
   const headers = new Headers({ Authorization: `Bearer ${token}` })
   if (!path.startsWith('/public')) {
     const companyId = getSelectedCompanyId()
@@ -99,15 +165,23 @@ export async function apiFileRequest(path: string, token: string) {
     headers.set('x-view-scope', viewScope)
   }
 
-  const response = await fetch(`${API_URL}${path}`, {
-    headers,
-  })
+  let response: Response
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      headers,
+    })
+  } catch {
+    throw new ApiRequestError(
+      `Falha de comunicação com a API (sem resposta do servidor em ${endpoint}). Verifique sua conexão ou se o servidor está ativo.`,
+      0,
+      null,
+      'network',
+      endpoint,
+    )
+  }
   if (!response.ok) {
     const data = await response.json().catch(() => null)
-    const message = typeof data === 'object' && data !== null && 'message' in data && typeof data.message === 'string'
-      ? data.message
-      : `A solicitação falhou (${response.status}).`
-    throw new ApiRequestError(message, response.status, data)
+    throw buildHttpError(response.status, data, path)
   }
   return response
 }

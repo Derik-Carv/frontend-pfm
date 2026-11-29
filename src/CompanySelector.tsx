@@ -3,6 +3,7 @@ import { notifyError, notifySuccess } from './services/toast'
 import {
   getMyCompanies,
   createBranch,
+  createPersonalWorkspace,
   type Company,
   type CompaniesMeResponse,
 } from './services/companies'
@@ -20,6 +21,7 @@ type CompanySelectorProps = {
   onTenantChanged: () => void
   onAccountTypeChange?: (accountType: 'business' | 'personal') => void
   onAllowManualCodesChange?: (allow: boolean) => void
+  onOpenWorkspacePicker?: () => void
   onLogout: () => void
 }
 
@@ -37,11 +39,14 @@ export function CompanySelector({
   onTenantChanged,
   onAccountTypeChange,
   onAllowManualCodesChange,
+  onOpenWorkspacePicker,
   onLogout,
 }: CompanySelectorProps) {
   const [data, setData] = useState<CompaniesMeResponse | null>(null)
   const [isOpen, setIsOpen] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [isPersonalModalOpen, setIsPersonalModalOpen] = useState(false)
+  const [personalTradeName, setPersonalTradeName] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const onTenantChangedRef = useRef(onTenantChanged)
@@ -111,11 +116,18 @@ export function CompanySelector({
     }
   }, [token, onLogout, refreshKey])
 
-  const motherCompany = data?.companies.find((c) => !c.motherId) || data?.companies[0]
+  const businessMotherCompany = data?.companies.find((c) => !c.motherId && c.accountType !== 'personal')
+  const motherCompany = businessMotherCompany || data?.companies[0]
   const currentSelectedCompany = data?.companies.find((c) => c.id === selectedCompanyId) || motherCompany
   const isPersonalAccount = currentSelectedCompany?.accountType === 'personal'
-  const isMotherUser = (data?.isMother ?? Boolean(motherCompany && !motherCompany.motherId)) && !isPersonalAccount
-  const canCreateBranch = role === 'company_admin' && isMotherUser && !isPersonalAccount
+  const hasPersonalAccount = Boolean(data?.companies.some((c) => c.accountType === 'personal'))
+  const hasBusinessBranches = Boolean(data?.companies.some((c) => c.accountType !== 'personal' && Boolean(c.motherId)))
+  const isMotherUser =
+    Boolean(businessMotherCompany) &&
+    (data?.isMother ?? true) &&
+    !isPersonalAccount &&
+    hasBusinessBranches
+  const canCreateBranch = role === 'company_admin' && Boolean(businessMotherCompany) && !isPersonalAccount
 
   // Nome exibido no botão do seletor
   let currentLabel = 'Carregando unidades...'
@@ -137,8 +149,10 @@ export function CompanySelector({
   }
 
   function handleSelectConsolidated() {
-    if (!motherCompany) return
-    setTenantContext(motherCompany.id, 'consolidated')
+    if (!businessMotherCompany) return
+    setTenantContext(businessMotherCompany.id, 'consolidated')
+    onAccountTypeChangeRef.current?.('business')
+    onAllowManualCodesChangeRef.current?.(Boolean(businessMotherCompany.allowManualFinanceCodes))
     setIsOpen(false)
     onTenantChanged()
   }
@@ -149,6 +163,28 @@ export function CompanySelector({
     onAllowManualCodesChangeRef.current?.(Boolean(company.allowManualFinanceCodes))
     setIsOpen(false)
     onTenantChanged()
+  }
+
+  async function handleCreatePersonal(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setIsSaving(true)
+    try {
+      const trimmed = personalTradeName.trim()
+      const response = await createPersonalWorkspace(token, trimmed ? { tradeName: trimmed } : {})
+      setModalSuccess(response.message)
+      const updated = await getMyCompanies(token)
+      setData(updated)
+      setTenantContext(response.company.id, 'single')
+      onAccountTypeChangeRef.current?.('personal')
+      onAllowManualCodesChangeRef.current?.(Boolean(response.company.allowManualFinanceCodes))
+      setPersonalTradeName('')
+      setIsPersonalModalOpen(false)
+      onTenantChanged()
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Erro ao criar conta pessoal.')
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   async function handleCreateBranch(event: FormEvent<HTMLFormElement>) {
@@ -269,6 +305,87 @@ export function CompanySelector({
               </button>
             </>
           )}
+
+          {!hasPersonalAccount && role !== 'administrator' && (
+            <>
+              <div className="company-dropdown-divider" />
+              <button
+                type="button"
+                className="company-dropdown-action"
+                onClick={() => {
+                  setIsOpen(false)
+                  setIsPersonalModalOpen(true)
+                }}
+              >
+                <span>👤</span> Criar Conta Pessoal (CPF)
+              </button>
+            </>
+          )}
+
+          {(data.companies.length > 1 && onOpenWorkspacePicker) && (
+            <>
+              <div className="company-dropdown-divider" />
+              <button
+                type="button"
+                className="company-dropdown-action"
+                onClick={() => {
+                  setIsOpen(false)
+                  onOpenWorkspacePicker()
+                }}
+              >
+                <span>⇄</span> Tela de seleção de espaços
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Modal de Criação de Conta Pessoal (CPF) */}
+      {isPersonalModalOpen && (
+        <div className="branch-modal-backdrop" onClick={() => setIsPersonalModalOpen(false)}>
+          <div className="branch-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="branch-modal-header">
+              <h3>Criar Espaço Pessoal (CPF)</h3>
+              <button
+                type="button"
+                className="branch-modal-close"
+                onClick={() => setIsPersonalModalOpen(false)}
+                aria-label="Fechar"
+              >
+                ×
+              </button>
+            </div>
+
+            <form className="branch-form" onSubmit={handleCreatePersonal}>
+              <p style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--muted)' }}>
+                Este espaço usa o seu CPF e fica totalmente separado da empresa (apenas Financeiro, Serviços, Clientes e Privacidade).
+              </p>
+              <label>
+                Apelido do Espaço Pessoal (Opcional)
+                <input
+                  maxLength={200}
+                  minLength={2}
+                  onChange={(e) => setPersonalTradeName(e.target.value)}
+                  placeholder="Ex.: Minhas Finanças Pessoais"
+                  value={personalTradeName}
+                />
+              </label>
+
+              <div className="branch-form-actions">
+                <button
+                  type="button"
+                  className="management-secondary"
+                  onClick={() => setIsPersonalModalOpen(false)}
+                  disabled={isSaving}
+                >
+                  Cancelar
+                </button>
+                <button type="submit" className="management-primary" disabled={isSaving}>
+                  {isSaving ? 'Criando...' : 'Criar e Entrar'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
