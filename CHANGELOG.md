@@ -4,6 +4,9 @@ Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do si
 
 ## [0.15.1] - 2026-12-02
 
+- **Auto-formatação em tempo real de CPF e CNPJ (`src/utils/documentFormat.ts`):**
+  - Adicionada máscara progressiva automática de CPF (`000.000.000-00`) e CNPJ (`00.000.000/0000-00`) durante digitação e colagem nos formulários de clientes, solicitação de cadastro, matriz/filiais, usuários e painel administrativo, mantendo `inputMode="numeric"` no mobile e preservando a posição do cursor.
+  - Exibição formatada nas tabelas, detalhes e seletores de espaço sem alterar valores já mascarados pela LGPD (`***.XXX.XXX-**` e `ANON-...`) e mantendo o envio normalizado em dígitos.
 - **Resiliência de rede e diagnóstico na camada HTTP (`src/services/api.ts`):**
   - Adicionado retry automático único (`350ms`) em requisições `GET`/`HEAD` quando ocorre falha transitória de socket/rede (ex.: conexão HTTP/2 ociosa derrubada pelo NAT), mantendo mutações (`POST`/`PATCH`/`DELETE`) sem retry para evitar duplicidade.
   - Adicionado log de diagnóstico (`console.warn('[PFM API] Network failure:', ...)`) expondo o erro original do `fetch` no console do navegador.

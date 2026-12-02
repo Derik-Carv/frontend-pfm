@@ -24,6 +24,13 @@ import {
   type AuditLogItem,
   type SecurityIncident,
 } from './services/privacy'
+import {
+  applyMaskedInput,
+  formatCnpjDisplay,
+  formatCnpjInput,
+  formatCpfDisplay,
+  formatCpfInput,
+} from './utils/documentFormat'
 import './PlatformAdmin.css'
 
 type PlatformAdminProps = {
@@ -626,7 +633,7 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
                       {req.accountType === 'personal' ? 'PF · CPF' : 'PJ · CNPJ'}
                     </span>
                     <strong>{req.tradeName}</strong>
-                    <small>{req.accountType === 'personal' ? `CPF: ${req.cnpj}` : `CNPJ: ${req.cnpj}`}</small>
+                    <small>{req.accountType === 'personal' ? `CPF: ${formatCpfDisplay(req.cnpj)}` : `CNPJ: ${formatCnpjDisplay(req.cnpj)}`}</small>
                   </div>
                   {req.accountType !== 'personal' && (
                     <p className="platform-request-meta">
@@ -634,7 +641,7 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
                     </p>
                   )}
                   <p className="platform-request-meta">
-                    Responsável: <strong>{req.adminName} {req.adminSurname}</strong> · E-mail: <strong>{req.adminEmail}</strong> (verificado) · CPF: {req.adminCpf}
+                    Responsável: <strong>{req.adminName} {req.adminSurname}</strong> · E-mail: <strong>{req.adminEmail}</strong> (verificado) · CPF: {formatCpfDisplay(req.adminCpf)}
                   </p>
                 </div>
                 <div className="platform-request-actions">
@@ -713,7 +720,7 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
                         <strong>{mother.tradeName || mother.registeredCompanyName}</strong>
                         {mother.cnpj && (
                           <small>
-                            {mother.accountType === 'personal' ? `CPF: ${mother.cnpj}` : `CNPJ: ${mother.cnpj}`}
+                            {mother.accountType === 'personal' ? `CPF: ${formatCpfDisplay(mother.cnpj)}` : `CNPJ: ${formatCnpjDisplay(mother.cnpj)}`}
                           </small>
                         )}
                       </div>
@@ -788,7 +795,7 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
                                 <span className="platform-branch-badge">Filial</span>
                                 <div className="platform-branch-names">
                                   <strong>{branch.tradeName}</strong>
-                                  {branch.cnpj && <small>CNPJ: {branch.cnpj}</small>}
+                                  {branch.cnpj && <small>CNPJ: {formatCnpjDisplay(branch.cnpj)}</small>}
                                 </div>
                               </div>
 
@@ -1041,7 +1048,7 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
                       <tr key={c.id}>
                         <td><strong>{c.tradeName}</strong></td>
                         <td>{c.registeredCompanyName || '—'}</td>
-                        <td>{c.cnpj ? `CNPJ: ${c.cnpj}` : c.cpf ? `CPF: ${c.cpf}` : '—'}</td>
+                        <td>{c.cnpj ? `CNPJ: ${formatCnpjDisplay(c.cnpj)}` : c.cpf ? `CPF: ${formatCpfDisplay(c.cpf)}` : '—'}</td>
                         <td>
                           <span className={`management-status ${c.active ? 'is-active' : 'is-inactive'}`}>
                             {c.active ? 'Ativo' : 'Inativo'}
@@ -1093,7 +1100,7 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
               </label>
               <label>
                 CNPJ *
-                <input name="cnpj" required maxLength={18} placeholder="00.000.000/0000-00" />
+                <input autoComplete="off" inputMode="numeric" name="cnpj" required maxLength={18} onChange={(event) => applyMaskedInput(event.currentTarget, formatCnpjInput)} placeholder="00.000.000/0000-00" />
               </label>
               <div className="platform-form-pair">
                 <label>
@@ -1127,7 +1134,7 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
               <div className="platform-form-pair">
                 <label>
                   CPF do Admin *
-                  <input name="adminCpf" required maxLength={14} placeholder="000.000.000-00" />
+                  <input autoComplete="off" inputMode="numeric" name="adminCpf" required maxLength={14} onChange={(event) => applyMaskedInput(event.currentTarget, formatCpfInput)} placeholder="000.000.000-00" />
                 </label>
                 <label>
                   Senha Inicial *

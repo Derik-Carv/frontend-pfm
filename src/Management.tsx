@@ -2,6 +2,16 @@ import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { apiRequest } from './services/api'
 import { anonymizeClient } from './services/privacy'
 import { notifyError, notifySuccess } from './services/toast'
+import {
+  applyMaskedInput,
+  digitsOnly,
+  formatCnpjDisplay,
+  formatCnpjInitial,
+  formatCnpjInput,
+  formatCpfDisplay,
+  formatCpfInitial,
+  formatCpfInput,
+} from './utils/documentFormat'
 import './Management.css'
 
 type Client = {
@@ -192,8 +202,14 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
   const filteredClients = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('pt-BR')
     if (!query) return clients
-    return clients.filter((client) => [client.tradeName, client.registeredCompanyName, client.cpf ?? '', client.cnpj ?? '']
-      .some((value) => value.toLocaleLowerCase('pt-BR').includes(query)))
+    return clients.filter((client) => [
+      client.tradeName,
+      client.registeredCompanyName,
+      client.cpf ?? '',
+      formatCpfDisplay(client.cpf),
+      client.cnpj ?? '',
+      formatCnpjDisplay(client.cnpj),
+    ].some((value) => value.toLocaleLowerCase('pt-BR').includes(query)))
   }, [clients, search])
 
   function closeForms() {
@@ -306,8 +322,8 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
     const formData = new FormData(event.currentTarget)
     const registeredCompanyName = String(formData.get('registeredCompanyName') ?? '').trim()
     const tradeName = String(formData.get('tradeName') ?? '').trim()
-    const cpf = String(formData.get('cpf') ?? '').replace(/\D/g, '')
-    const cnpj = String(formData.get('cnpj') ?? '').replace(/\D/g, '')
+    const cpf = digitsOnly(String(formData.get('cpf') ?? ''))
+    const cnpj = digitsOnly(String(formData.get('cnpj') ?? ''))
 
     try {
       if (clientForm === 'create') {
@@ -321,8 +337,8 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
         const payload: Record<string, string> = { id: original.id }
         if (registeredCompanyName !== original.registeredCompanyName) payload.registeredCompanyName = registeredCompanyName
         if (tradeName !== original.tradeName) payload.tradeName = tradeName
-        if (cpf && cpf !== (original.cpf ?? '').replace(/\D/g, '')) payload.cpf = cpf
-        if (cnpj && cnpj !== (original.cnpj ?? '').replace(/\D/g, '')) payload.cnpj = cnpj
+        if (cpf && cpf !== digitsOnly(original.cpf ?? '')) payload.cpf = cpf
+        if (cnpj && cnpj !== digitsOnly(original.cnpj ?? '')) payload.cnpj = cnpj
         if (Object.keys(payload).length === 1) {
           setNotice('Nenhuma alteração para salvar.')
         } else {
@@ -405,13 +421,13 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
       )}
 
       {clientForm !== null && view === 'clients' && (
-        <form className="management-form" onSubmit={submitClient}>
+        <form className="management-form" key={clientForm === 'create' ? 'create' : clientForm.id} onSubmit={submitClient}>
           <div className="management-form-heading"><div><p className="dashboard-card-index">{clientForm === 'create' ? 'NOVO REGISTRO' : 'ATUALIZAÇÃO'}</p><h3>{clientForm === 'create' ? 'Cadastrar cliente' : `Editar ${clientForm.tradeName}`}</h3></div><button className="dashboard-close" onClick={closeForms} type="button" aria-label="Fechar formulário">×</button></div>
           <div className="management-fields">
             <label>Razão social<input autoComplete="organization" defaultValue={clientForm === 'create' ? '' : clientForm.registeredCompanyName} maxLength={100} name="registeredCompanyName" required /></label>
             <label>Nome fantasia<input autoComplete="organization" defaultValue={clientForm === 'create' ? '' : clientForm.tradeName} maxLength={100} name="tradeName" required /></label>
-            <label>CPF<input autoComplete="off" defaultValue={clientForm === 'create' ? '' : clientForm.cpf ?? ''} inputMode="numeric" maxLength={14} name="cpf" placeholder="Opcional" /></label>
-            <label>CNPJ<input autoComplete="off" defaultValue={clientForm === 'create' ? '' : clientForm.cnpj ?? ''} inputMode="numeric" maxLength={18} name="cnpj" placeholder="Opcional" /></label>
+            <label>CPF<input autoComplete="off" defaultValue={clientForm === 'create' ? '' : formatCpfInitial(clientForm.cpf)} inputMode="numeric" maxLength={14} name="cpf" onChange={(event) => applyMaskedInput(event.currentTarget, formatCpfInput)} placeholder="000.000.000-00 (opcional)" /></label>
+            <label>CNPJ<input autoComplete="off" defaultValue={clientForm === 'create' ? '' : formatCnpjInitial(clientForm.cnpj)} inputMode="numeric" maxLength={18} name="cnpj" onChange={(event) => applyMaskedInput(event.currentTarget, formatCnpjInput)} placeholder="00.000.000/0000-00 (opcional)" /></label>
           </div>
           <p className="management-hint">A busca filtra a página atual. O backend valida duplicidade de razão social, nome fantasia, CPF e CNPJ. A API não oferece limpeza explícita de CPF/CNPJ.</p>
           <div className="management-form-actions"><button className="management-secondary" onClick={closeForms} type="button">Cancelar</button><button className="management-primary" disabled={isSaving} type="submit">{isSaving ? 'Salvando...' : clientForm === 'create' ? 'Cadastrar cliente' : 'Salvar alterações'}</button></div>
@@ -535,7 +551,11 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
             <tbody>
               {filteredClients.map((client) => {
                 const isExpanded = expandedClientId === client.id
-                const docFormatted = client.cnpj ? `CNPJ: ${client.cnpj}` : client.cpf ? `CPF: ${client.cpf}` : 'Sem documento'
+                const docFormatted = client.cnpj
+                  ? `CNPJ: ${formatCnpjDisplay(client.cnpj)}`
+                  : client.cpf
+                    ? `CPF: ${formatCpfDisplay(client.cpf)}`
+                    : 'Sem documento'
                 return (
                   <Fragment key={client.id}>
                     <tr
@@ -574,11 +594,11 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
                               </div>
                               <div>
                                 <span>CPF</span>
-                                <strong>{client.cpf || '—'}</strong>
+                                <strong>{formatCpfDisplay(client.cpf)}</strong>
                               </div>
                               <div>
                                 <span>CNPJ</span>
-                                <strong>{client.cnpj || '—'}</strong>
+                                <strong>{formatCnpjDisplay(client.cnpj)}</strong>
                               </div>
                               <div>
                                 <span>Situação Cadastral</span>

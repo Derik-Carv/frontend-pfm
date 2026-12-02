@@ -2,6 +2,16 @@ import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from '
 import { apiRequest } from './services/api'
 import { notifyError, notifySuccess } from './services/toast'
 import { PlatformAdminDashboard } from './PlatformAdmin'
+import {
+  digitsOnly,
+  formatCnpjDisplay,
+  formatCnpjInitial,
+  formatCnpjInput,
+  formatCpfDisplay,
+  formatCpfInitial,
+  formatCpfInput,
+  isMaskedDocument,
+} from './utils/documentFormat'
 import './AdminPanel.css'
 
 type AdminTable = 'roles' | 'users' | 'clients' | 'movimentations' | 'types' | 'status-services' | 'services' | 'notes' | 'bundled'
@@ -65,15 +75,15 @@ const fieldsByTable: Record<AdminTable, FieldDefinition[]> = {
     { key: 'email', label: 'E-mail', placeholder: 'usuario@empresa.com' },
     { key: 'password', label: 'Senha', type: 'password', required: true, help: 'Na edição, deixe vazio para manter a senha atual.' },
     { key: 'roleId', label: 'Perfil', required: true },
-    { key: 'cpf', label: 'CPF', required: true },
+    { key: 'cpf', label: 'CPF', required: true, placeholder: '000.000.000-00' },
     { key: 'active', label: 'Ativo', type: 'boolean' },
     { key: 'passwordChangeRequired', label: 'Solicitar troca de senha', type: 'boolean' },
   ],
   clients: [
     { key: 'registeredCompanyName', label: 'Razão social', required: true },
     { key: 'tradeName', label: 'Nome fantasia', required: true },
-    { key: 'cnpj', label: 'CNPJ', placeholder: 'Opcional' },
-    { key: 'cpf', label: 'CPF', placeholder: 'Opcional' },
+    { key: 'cnpj', label: 'CNPJ', placeholder: '00.000.000/0000-00 (opcional)' },
+    { key: 'cpf', label: 'CPF', placeholder: '000.000.000-00 (opcional)' },
     { key: 'active', label: 'Ativo', type: 'boolean' },
   ],
   movimentations: [
@@ -129,9 +139,13 @@ const fieldsByTable: Record<AdminTable, FieldDefinition[]> = {
 
 const emptyPagination: Pagination = { page: 1, limit: 20, total: 0, totalPages: 0, hasMore: false }
 
-function formatValue(value: unknown) {
+function formatValue(value: unknown, column?: string) {
   if (value === null || value === undefined) return '—'
   if (typeof value === 'object') return JSON.stringify(value)
+  if (typeof value === 'string') {
+    if (column === 'cpf') return formatCpfDisplay(value)
+    if (column === 'cnpj') return formatCnpjDisplay(value)
+  }
   return String(value)
 }
 
@@ -139,7 +153,11 @@ function initialForm(table: AdminTable, record?: Record<string, unknown>): Recor
   return Object.fromEntries(fieldsByTable[table].map((field) => {
     const value = record?.[field.key]
     if (field.type === 'boolean') return [field.key, typeof value === 'boolean' ? value : true]
-    return [field.key, value === null || value === undefined ? '' : String(value)]
+    if (value === null || value === undefined) return [field.key, '']
+    const stringValue = String(value)
+    if (field.key === 'cpf') return [field.key, formatCpfInitial(stringValue)]
+    if (field.key === 'cnpj') return [field.key, formatCnpjInitial(stringValue)]
+    return [field.key, stringValue]
   }))
 }
 
@@ -254,7 +272,13 @@ function AdminPanel({ token, onLogout }: AdminPanelProps) {
   }
 
   function updateField(key: string, value: FormValue) {
-    if (editor) setEditor({ ...editor, values: { ...editor.values, [key]: value } })
+    if (!editor) return
+    let nextValue = value
+    if (typeof value === 'string') {
+      if (key === 'cpf') nextValue = formatCpfInput(value)
+      else if (key === 'cnpj') nextValue = formatCnpjInput(value)
+    }
+    setEditor({ ...editor, values: { ...editor.values, [key]: nextValue } })
   }
 
   async function submitEditor(event: FormEvent<HTMLFormElement>) {
@@ -272,8 +296,18 @@ function AdminPanel({ token, onLogout }: AdminPanelProps) {
     const payload: Record<string, unknown> = {}
     fields.forEach((field) => {
       const value = editor.values[field.key]
-      if (field.type === 'boolean') payload[field.key] = value === true
-      else if (value !== '') payload[field.key] = value
+      if (field.type === 'boolean') {
+        payload[field.key] = value === true
+        return
+      }
+      if (field.key === 'cpf' || field.key === 'cnpj') {
+        const stringValue = String(value ?? '')
+        if (editor.id && isMaskedDocument(stringValue)) return
+        const normalized = digitsOnly(stringValue)
+        if (normalized) payload[field.key] = normalized
+        return
+      }
+      if (value !== '') payload[field.key] = value
     })
     try {
       const path = editor.id ? `/admin/data/${table}/${encodeURIComponent(editor.id)}` : `/admin/data/${table}`
@@ -355,8 +389,16 @@ function AdminPanel({ token, onLogout }: AdminPanelProps) {
                   {rolesError && <small className="admin-field-error">{rolesError}</small>}
                 </label>
               }
+              const isDocumentField = field.key === 'cpf' || field.key === 'cnpj'
+              const documentInputProps = isDocumentField
+                ? {
+                    autoComplete: 'off' as const,
+                    inputMode: 'numeric' as const,
+                    maxLength: field.key === 'cpf' ? 14 : 18,
+                  }
+                : {}
               const common = { id: `admin-${field.key}`, name: field.key, onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => updateField(field.key, event.target.value), placeholder: field.placeholder, required: field.required && !(editor.id && field.key === 'password'), value: String(value ?? '') }
-              return <label className="admin-field" key={field.key}>{field.label}{field.required && !(editor.id && field.key === 'password') ? ' *' : ''}{field.type === 'textarea' ? <textarea {...common} rows={3} /> : <input {...common} type={field.type ?? 'text'} />}{field.help && <small>{field.help}</small>}</label>
+              return <label className="admin-field" key={field.key}>{field.label}{field.required && !(editor.id && field.key === 'password') ? ' *' : ''}{field.type === 'textarea' ? <textarea {...common} rows={3} /> : <input {...common} {...documentInputProps} type={field.type ?? 'text'} />}{field.help && <small>{field.help}</small>}</label>
             })}
           </div>
           <p className="management-hint">Campos com * são obrigatórios. IDs relacionados podem ser copiados da tabela correspondente.</p>
@@ -371,7 +413,7 @@ function AdminPanel({ token, onLogout }: AdminPanelProps) {
         <div className="management-table-scroll admin-table-scroll" role="region" aria-label="Registros administrativos" tabIndex={0}>
           <table className="dashboard-table">
             <thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}<th>Ações</th></tr></thead>
-            <tbody>{records.map((record) => <tr key={String(record.id)}>{columns.map((column) => <td className="management-detail-cell" key={column} title={formatValue(record[column])}>{formatValue(record[column])}</td>)}<td><button className="management-edit" onClick={() => openEdit(record)} type="button" aria-label="Editar registro">↗</button></td></tr>)}</tbody>
+            <tbody>{records.map((record) => <tr key={String(record.id)}>{columns.map((column) => <td className="management-detail-cell" key={column} title={formatValue(record[column], column)}>{formatValue(record[column], column)}</td>)}<td><button className="management-edit" onClick={() => openEdit(record)} type="button" aria-label="Editar registro">↗</button></td></tr>)}</tbody>
           </table>
         </div>
       )}

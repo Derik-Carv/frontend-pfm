@@ -12,6 +12,12 @@ import {
   type Company,
   type CompanyUser,
 } from './services/companies'
+import {
+  applyMaskedInput,
+  formatCnpjDisplay,
+  formatCnpjInput,
+  formatCpfInput,
+} from './utils/documentFormat'
 import './CompanyManagementPanel.css'
 
 type CompanyManagementProps = {
@@ -335,7 +341,7 @@ export function CompanyManagementPanel({
               <div>
                 <span className="platform-mother-badge">Matriz Principal</span>
                 <h3>{motherCompany.tradeName}</h3>
-                <p>{motherCompany.registeredCompanyName} · CNPJ: {motherCompany.cnpj || '—'}</p>
+                <p>{motherCompany.registeredCompanyName} · CNPJ: {formatCnpjDisplay(motherCompany.cnpj)}</p>
               </div>
               <span className={`management-status ${motherCompany.active ? 'is-active' : 'is-inactive'}`}>
                 {motherCompany.active ? 'Ativa' : 'Inativa'}
@@ -364,7 +370,7 @@ export function CompanyManagementPanel({
                     <tr key={branch.id}>
                       <td><strong>{branch.tradeName}</strong></td>
                       <td>{branch.registeredCompanyName}</td>
-                      <td>{branch.cnpj || '—'}</td>
+                      <td>{formatCnpjDisplay(branch.cnpj)}</td>
                       <td>
                         <span className={`management-status ${branch.active ? 'is-active' : 'is-inactive'}`}>
                           {branch.active ? 'Ativa' : 'Inativa'}
@@ -473,7 +479,7 @@ export function CompanyManagementPanel({
               </label>
               <label>
                 CNPJ *
-                <input name="cnpj" required maxLength={18} placeholder="00.000.000/0000-00" />
+                <input autoComplete="off" inputMode="numeric" name="cnpj" required maxLength={18} onChange={(event) => applyMaskedInput(event.currentTarget, formatCnpjInput)} placeholder="00.000.000/0000-00" />
               </label>
               <label>
                 E-mail (Opcional)
@@ -540,7 +546,7 @@ export function CompanyManagementPanel({
               {!editingUser && (
                 <label>
                   CPF (11 dígitos) *
-                  <input name="cpf" required maxLength={14} placeholder="000.000.000-00" />
+                  <input autoComplete="off" inputMode="numeric" name="cpf" required maxLength={14} onChange={(event) => applyMaskedInput(event.currentTarget, formatCpfInput)} placeholder="000.000.000-00" />
                 </label>
               )}
               <label>

@@ -12,6 +12,12 @@ import {
   getViewScope,
   setTenantContext,
 } from './services/api'
+import {
+  applyMaskedInput,
+  formatCnpjDisplay,
+  formatCnpjInput,
+  formatCpfDisplay,
+} from './utils/documentFormat'
 import './CompanySelector.css'
 
 type CompanySelectorProps = {
@@ -277,8 +283,8 @@ export function CompanySelector({
                     {company.cnpj && (
                       <span className="company-dropdown-item-cnpj">
                         {isPersonal
-                          ? `CPF: ${company.cnpj} (Uso Pessoal)`
-                          : `CNPJ: ${company.cnpj} ${isMother ? '(Matriz)' : '(Filial)'}`}
+                          ? `CPF: ${formatCpfDisplay(company.cnpj)} (Uso Pessoal)`
+                          : `CNPJ: ${formatCnpjDisplay(company.cnpj)} ${isMother ? '(Matriz)' : '(Filial)'}`}
                       </span>
                     )}
                   </div>
@@ -418,7 +424,7 @@ export function CompanySelector({
 
               <label>
                 CNPJ
-                <input name="cnpj" required maxLength={18} placeholder="00.000.000/0000-00" />
+                <input autoComplete="off" inputMode="numeric" name="cnpj" required maxLength={18} onChange={(event) => applyMaskedInput(event.currentTarget, formatCnpjInput)} placeholder="00.000.000/0000-00" />
               </label>
 
               <label>

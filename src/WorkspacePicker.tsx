@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { createPersonalWorkspace, type Company } from './services/companies'
 import { notifyError, notifySuccess } from './services/toast'
 import { APP_VERSION_LABEL } from './version'
+import { formatCnpjDisplay, formatCpfDisplay } from './utils/documentFormat'
 import './WorkspacePicker.css'
 
 type WorkspacePickerProps = {
@@ -145,7 +146,7 @@ export function WorkspacePicker({
                   </div>
                   <span className="workspace-option-meta">
                     {company.registeredCompanyName}
-                    {company.cnpj ? ` · CNPJ: ${company.cnpj}` : ''}
+                    {company.cnpj ? ` · CNPJ: ${formatCnpjDisplay(company.cnpj)}` : ''}
                   </span>
                 </div>
                 <span className="workspace-option-arrow" aria-hidden="true">→</span>
@@ -168,7 +169,7 @@ export function WorkspacePicker({
                 </div>
                 <span className="workspace-option-meta">
                   Finanças pessoais &amp; negócios informais
-                  {company.cnpj ? ` · CPF: ${company.cnpj}` : ''}
+                  {company.cnpj ? ` · CPF: ${formatCpfDisplay(company.cnpj)}` : ''}
                 </span>
               </div>
               <span className="workspace-option-arrow" aria-hidden="true">→</span>

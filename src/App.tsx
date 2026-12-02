@@ -8,6 +8,13 @@ import PlatformPresentation from './PlatformPresentation'
 import Dashboard from './Dashboard'
 import { WorkspacePicker } from './WorkspacePicker'
 import { APP_VERSION_LABEL } from './version'
+import {
+  applyMaskedInput,
+  formatCnpjInitial,
+  formatCnpjInput,
+  formatCpfInitial,
+  formatCpfInput,
+} from './utils/documentFormat'
 import './App.css'
 
 function decodeJwtRole(jwtToken: string): string {
@@ -819,7 +826,7 @@ function App() {
                           </div>
                           <div className="field-group">
                             <label htmlFor="req-cnpj">CNPJ *</label>
-                            <input defaultValue={companyDraft?.cnpj ?? ''} id="req-cnpj" maxLength={18} name="cnpj" placeholder="00.000.000/0000-00" required />
+                            <input autoComplete="off" defaultValue={formatCnpjInitial(companyDraft?.cnpj)} id="req-cnpj" inputMode="numeric" maxLength={18} name="cnpj" onChange={(event) => applyMaskedInput(event.currentTarget, formatCnpjInput)} placeholder="00.000.000/0000-00" required />
                           </div>
                         </div>
                         <label htmlFor="req-phone">Telefone da Empresa (Opcional)</label>
@@ -869,7 +876,7 @@ function App() {
                     <div className="field-row">
                       <div className="field-group">
                         <label htmlFor="req-admin-cpf">CPF *</label>
-                        <input autoComplete="off" defaultValue={companyDraft?.adminCpf ?? ''} id="req-admin-cpf" inputMode="numeric" maxLength={14} name="adminCpf" placeholder="000.000.000-00" required />
+                        <input autoComplete="off" defaultValue={formatCpfInitial(companyDraft?.adminCpf)} id="req-admin-cpf" inputMode="numeric" maxLength={14} name="adminCpf" onChange={(event) => applyMaskedInput(event.currentTarget, formatCpfInput)} placeholder="000.000.000-00" required />
                       </div>
                       <div className="field-group">
                         <label htmlFor="req-admin-password">Senha de Acesso *</label>
