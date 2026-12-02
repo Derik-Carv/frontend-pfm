@@ -101,6 +101,31 @@ function buildHttpError(
   )
 }
 
+async function fetchWithGetRetry(
+  url: string,
+  init: RequestInit,
+  endpoint: string,
+): Promise<Response> {
+  const method = (init.method ?? 'GET').toUpperCase()
+  const canRetry = method === 'GET' || method === 'HEAD'
+
+  try {
+    return await fetch(url, init)
+  } catch (firstError) {
+    if (canRetry) {
+      await new Promise((resolve) => setTimeout(resolve, 350))
+      try {
+        return await fetch(url, init)
+      } catch (retryError) {
+        console.warn('[PFM API] Network failure:', endpoint, retryError)
+        throw retryError
+      }
+    }
+    console.warn('[PFM API] Network failure:', endpoint, firstError)
+    throw firstError
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
@@ -130,10 +155,14 @@ export async function apiRequest<T>(
       }
     }
 
-    response = await fetch(`${API_URL}${path}`, {
-      ...options,
-      headers,
-    })
+    response = await fetchWithGetRetry(
+      `${API_URL}${path}`,
+      {
+        ...options,
+        headers,
+      },
+      endpoint,
+    )
   } catch {
     throw new ApiRequestError(
       `Falha de comunicação com a API (sem resposta do servidor em ${endpoint}). Verifique sua conexão ou se o servidor está ativo.`,
@@ -167,9 +196,13 @@ export async function apiFileRequest(path: string, token: string) {
 
   let response: Response
   try {
-    response = await fetch(`${API_URL}${path}`, {
-      headers,
-    })
+    response = await fetchWithGetRetry(
+      `${API_URL}${path}`,
+      {
+        headers,
+      },
+      endpoint,
+    )
   } catch {
     throw new ApiRequestError(
       `Falha de comunicação com a API (sem resposta do servidor em ${endpoint}). Verifique sua conexão ou se o servidor está ativo.`,

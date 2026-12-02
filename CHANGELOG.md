@@ -2,6 +2,12 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.15.1] - 2026-12-02
+
+- **Resiliência de rede e diagnóstico na camada HTTP (`src/services/api.ts`):**
+  - Adicionado retry automático único (`350ms`) em requisições `GET`/`HEAD` quando ocorre falha transitória de socket/rede (ex.: conexão HTTP/2 ociosa derrubada pelo NAT), mantendo mutações (`POST`/`PATCH`/`DELETE`) sem retry para evitar duplicidade.
+  - Adicionado log de diagnóstico (`console.warn('[PFM API] Network failure:', ...)`) expondo o erro original do `fetch` no console do navegador.
+
 ## [0.15.0] - 2026-11-28
 
 - **Monitoramento alarmante de infraestrutura no Admin SaaS (`PlatformAdmin.tsx`, `PlatformAdmin.css`, `adminSystem.ts`):**
