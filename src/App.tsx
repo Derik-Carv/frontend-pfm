@@ -17,17 +17,30 @@ import {
 } from './utils/documentFormat'
 import './App.css'
 
-function decodeJwtRole(jwtToken: string): string {
+function decodeJwtPayload(jwtToken: string): { role: string; exp: number | null } {
   try {
     const encodedPayload = jwtToken.split('.')[1]
-    if (!encodedPayload) return ''
+    if (!encodedPayload) return { role: '', exp: null }
     const normalized = encodedPayload.replace(/-/g, '+').replace(/_/g, '/')
     const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4)
     const payload = JSON.parse(atob(padded))
-    return typeof payload.role === 'string' ? payload.role : ''
+    return {
+      role: typeof payload.role === 'string' ? payload.role : '',
+      exp: typeof payload.exp === 'number' && Number.isFinite(payload.exp) ? payload.exp : null,
+    }
   } catch {
-    return ''
+    return { role: '', exp: null }
   }
+}
+
+function decodeJwtRole(jwtToken: string): string {
+  return decodeJwtPayload(jwtToken).role
+}
+
+function isJwtExpired(jwtToken: string, skewMs = 5_000): boolean {
+  const { exp } = decodeJwtPayload(jwtToken)
+  if (exp === null) return true
+  return exp * 1000 - skewMs <= Date.now()
 }
 
 type Screen = 'login' | 'register' | 'forgot' | 'presentation'
@@ -77,7 +90,18 @@ function App() {
   })
   const [username, setUsername] = useState('')
   const [isLoading, setIsLoading] = useState(false)
-  const [token, setToken] = useState(() => localStorage.getItem('token'))
+  const [token, setToken] = useState(() => {
+    const stored = localStorage.getItem('token')
+    if (!stored) return null
+    if (isJwtExpired(stored)) {
+      clearTenantContext()
+      localStorage.removeItem('token')
+      localStorage.removeItem('passwordChangeRequired')
+      localStorage.removeItem('legalAcceptanceRequired')
+      return null
+    }
+    return stored
+  })
   const [passwordChangeRequired, setPasswordChangeRequired] = useState(() => localStorage.getItem('passwordChangeRequired') === 'true')
   const [legalAcceptanceRequired, setLegalAcceptanceRequired] = useState(() => localStorage.getItem('legalAcceptanceRequired') === 'true')
   const [legalModalDoc, setLegalModalDoc] = useState<LegalDocKind | null>(null)
@@ -434,7 +458,7 @@ function App() {
     }
   }
 
-  const handleLogout = useCallback(() => {
+  const handleLogout = useCallback((reason?: unknown, isError = false) => {
     clearTenantContext()
     localStorage.removeItem('token')
     localStorage.removeItem('passwordChangeRequired')
@@ -445,8 +469,53 @@ function App() {
     setPasswordChangeRequired(false)
     setLegalAcceptanceRequired(false)
     setScreen('login')
-    showMessage('Você saiu da sua conta.')
+    const message =
+      typeof reason === 'string' && reason.trim()
+        ? reason
+        : 'Você saiu da sua conta.'
+    showMessage(message, isError === true)
   }, [])
+
+  useEffect(() => {
+    if (!token) return
+    const { exp } = decodeJwtPayload(token)
+    if (exp === null) {
+      handleLogout('Sua sessão expirou. Faça login novamente.', true)
+      return
+    }
+
+    const expireAtMs = exp * 1000
+    const remainingMs = expireAtMs - Date.now()
+    if (remainingMs <= 0) {
+      handleLogout('Sua sessão expirou. Faça login novamente.', true)
+      return
+    }
+
+    const warningLeadMs = 5 * 60_000
+    let warningTimer: number | undefined
+    if (remainingMs > warningLeadMs) {
+      warningTimer = window.setTimeout(() => {
+        notifyError('Sua sessão expira em 5 minutos. Salve seus lançamentos.')
+      }, remainingMs - warningLeadMs)
+    }
+
+    const expiryTimer = window.setTimeout(() => {
+      handleLogout('Sua sessão expirou após 1 hora. Faça login novamente.', true)
+    }, remainingMs)
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && isJwtExpired(token, 0)) {
+        handleLogout('Sua sessão expirou. Faça login novamente.', true)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+
+    return () => {
+      if (warningTimer !== undefined) window.clearTimeout(warningTimer)
+      window.clearTimeout(expiryTimer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [token, handleLogout])
 
   const sessionRole = token ? decodeJwtRole(token) : ''
   const needsWorkspaceSelection = Boolean(

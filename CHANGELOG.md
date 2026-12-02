@@ -4,6 +4,9 @@ Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do si
 
 ## [0.15.1] - 2026-12-02
 
+- **Revalidação proativa de expiração JWT e alerta pré-expiração (`src/App.tsx`):**
+  - Validação imediata do `exp` no carregamento inicial (limpando sessão expirada antes de renderizar o painel) e ao retornar à aba (`visibilitychange`).
+  - Aviso preventivo 5 minutos antes do vencimento (`Sua sessão expira em 5 minutos. Salve seus lançamentos.`) e logout automático ao atingir 1 hora, alinhado ao TTL `1h` do backend.
 - **Auto-formatação em tempo real de CPF e CNPJ (`src/utils/documentFormat.ts`):**
   - Adicionada máscara progressiva automática de CPF (`000.000.000-00`) e CNPJ (`00.000.000/0000-00`) durante digitação e colagem nos formulários de clientes, solicitação de cadastro, matriz/filiais, usuários e painel administrativo, mantendo `inputMode="numeric"` no mobile e preservando a posição do cursor.
   - Exibição formatada nas tabelas, detalhes e seletores de espaço sem alterar valores já mascarados pela LGPD (`***.XXX.XXX-**` e `ANON-...`) e mantendo o envio normalizado em dígitos.
