@@ -80,6 +80,8 @@
 
 .branch-form select {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: 38px;
   padding: 8px 10px;
   border: 1px solid var(--border-strong);
@@ -129,5 +131,27 @@
   .company-mgmt-mother-banner {
     flex-direction: column;
     align-items: flex-start;
+  }
+  .company-mgmt-card {
+    padding: 14px;
+  }
+  .company-mgmt-card .management-table-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .company-mgmt-card .management-table-scroll .dashboard-table {
+    table-layout: auto;
+    min-width: 620px;
+  }
+  .company-mgmt-tabs {
+    width: 100%;
+    overflow-x: auto;
+  }
+  .company-mgmt-tab {
+    flex: 1;
+    white-space: nowrap;
+  }
+  .company-mgmt-row-actions {
+    flex-wrap: wrap;
   }
 }

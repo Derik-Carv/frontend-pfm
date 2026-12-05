@@ -187,9 +187,15 @@
   box-sizing: border-box;
 }
 
+html,
+body {
+  overflow-x: clip;
+}
+
 body {
   min-width: 0;
   min-height: 100vh;
+  min-height: 100dvh;
   margin: 0;
   background: var(--paper);
   transition: background-color 180ms ease, color 180ms ease;

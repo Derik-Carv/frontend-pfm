@@ -436,6 +436,7 @@
 .pres-table-wrap {
   width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--input-bg);
@@ -443,6 +444,7 @@
 
 .pres-table {
   width: 100%;
+  min-width: 560px;
   border-collapse: collapse;
   text-align: left;
   font-size: 13px;
@@ -1102,7 +1104,7 @@
 
 @media (max-width: 960px) {
   .pres-hero {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .pres-kpi-grid {
@@ -1118,7 +1120,7 @@
 
   .pres-gov-grid,
   .pres-compare-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1134,11 +1136,11 @@
   .pres-routine-grid,
   .pres-steps-row,
   .pres-nf-detail-box {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .pres-bar-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
   }
 
@@ -1148,5 +1150,12 @@
 
   .pres-cta-band {
     padding: 20px;
+  }
+}
+
+@media (max-width: 520px) {
+  .pres-topbar-actions {
+    width: 100%;
+    justify-content: space-between;
   }
 }

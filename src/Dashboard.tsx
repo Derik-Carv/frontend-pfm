@@ -600,24 +600,22 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
             <div className="bi-filter-group">
               <span>Valor min:</span>
               <input
-                className="bi-filter-input"
+                className="bi-filter-input is-short"
                 type="number"
                 placeholder="R$ 0,00"
                 value={filterMinPrice}
                 onChange={(e) => { setFilterMinPrice(e.target.value); setCurrentPage(1) }}
-                style={{ width: '100px' }}
               />
             </div>
 
             <div className="bi-filter-group">
               <span>Valor max:</span>
               <input
-                className="bi-filter-input"
+                className="bi-filter-input is-short"
                 type="number"
                 placeholder="R$ 999.999"
                 value={filterMaxPrice}
                 onChange={(e) => { setFilterMaxPrice(e.target.value); setCurrentPage(1) }}
-                style={{ width: '100px' }}
               />
             </div>
 
@@ -899,11 +897,11 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
                   ×
                 </button>
               </div>
-              <div style={{ minHeight: '300px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div className="bi-chart-expanded-body">
                 {expandedChart === 'top3' && (
-                  <div style={{ width: '100%', maxWidth: '600px' }}>
+                  <div className="bi-chart-expanded-pie-wrap">
                     <PieChart services={highValues} />
-                    <div className="dashboard-legend" style={{ marginTop: '20px' }}>
+                    <div className="dashboard-legend" style={{ marginTop: '20px', width: '100%' }}>
                       {highValues.map((s, idx) => (
                         <div key={s.id} className="dashboard-legend-row">
                           <span className="dashboard-legend-dot" style={{ background: palette[idx % palette.length] }} />

@@ -2,12 +2,16 @@
   position: relative;
   display: inline-flex;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .company-selector-btn {
   display: inline-flex;
   min-height: 34px;
   height: 34px;
+  max-width: 240px;
+  min-width: 0;
   align-items: center;
   gap: 8px;
   padding: 0 12px;
@@ -21,6 +25,8 @@
   cursor: pointer;
   transition: all 150ms ease;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .company-selector-btn:hover {
@@ -31,11 +37,20 @@
 .company-selector-icon {
   font-size: 14px;
   color: var(--accent);
+  flex-shrink: 0;
+}
+
+.company-selector-btn > span:nth-child(2) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .company-selector-arrow {
   font-size: 9px;
   color: var(--topbar-muted);
+  flex-shrink: 0;
   transition: transform 180ms ease;
 }
 
@@ -125,6 +140,7 @@
 .company-dropdown-item-cnpj {
   font-size: 10px;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .company-dropdown-divider {
@@ -160,17 +176,25 @@
   position: fixed;
   inset: 0;
   z-index: 200;
-  display: grid;
-  place-items: center;
-  padding: 20px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   background: rgb(2 6 23 / 70%);
   backdrop-filter: blur(4px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   animation: dashboard-enter 200ms ease;
 }
 
 .branch-modal {
+  display: flex;
+  flex-direction: column;
   width: min(520px, 100%);
-  padding: 24px;
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  margin: auto 0;
+  padding: 0;
   border: 1px solid var(--field-border);
   border-radius: var(--radius-lg);
   background: var(--field-bg);
@@ -181,18 +205,28 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 18px;
+  gap: 12px;
+  padding: 18px 22px 14px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--field-border);
+  flex-shrink: 0;
+}
+
+.branch-modal-header > div {
+  min-width: 0;
 }
 
 .branch-modal-header h3 {
   margin: 0;
   color: var(--heading);
   font: 700 18px/1.2 var(--font-heading);
+  overflow-wrap: anywhere;
 }
 
 .branch-modal-close {
   width: 30px;
   height: 30px;
+  flex-shrink: 0;
   display: grid;
   place-items: center;
   border: 1px solid var(--border-strong);
@@ -213,15 +247,30 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  flex: 1;
+  min-height: 0;
+  padding: 18px 22px 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .branch-form label {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 5px;
   color: var(--label);
   font-size: 11px;
   font-weight: 700;
+}
+
+.branch-form input,
+.branch-form select,
+.branch-form textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .branch-form input {
@@ -250,6 +299,7 @@
 .branch-form-actions {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 10px;
   padding-top: 14px;
@@ -270,4 +320,90 @@
   color: var(--accent-text);
   border: 1px solid var(--accent-border);
   vertical-align: middle;
+}
+
+@media (max-width: 680px) {
+  .company-selector-btn {
+    max-width: min(190px, 52vw);
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  .company-dropdown-menu {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    top: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: calc(100dvh - 80px);
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    z-index: 210;
+  }
+
+  .company-dropdown-list {
+    max-height: min(240px, 45dvh);
+  }
+}
+
+@media (max-width: 640px) {
+  .branch-modal-backdrop {
+    padding: 10px;
+  }
+
+  .branch-modal {
+    padding: 0;
+    max-height: calc(100dvh - 20px);
+    border-radius: var(--radius-md);
+  }
+
+  .branch-modal-header {
+    padding: 13px 16px;
+    margin-bottom: 0;
+  }
+
+  .branch-modal-header h3 {
+    font-size: 16px;
+  }
+
+  .branch-form {
+    padding: 14px 16px 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .branch-form-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .branch-form-actions button {
+    width: 100%;
+  }
+}
+
+@media (max-height: 540px) {
+  .branch-modal-backdrop {
+    padding: 8px;
+  }
+
+  .branch-modal {
+    max-height: calc(100dvh - 16px);
+  }
+
+  .branch-modal-header {
+    padding: 10px 14px;
+  }
+
+  .branch-form {
+    padding: 12px 14px 14px;
+    gap: 10px;
+  }
+
+  .company-dropdown-menu {
+    max-height: calc(100dvh - 24px);
+  }
 }

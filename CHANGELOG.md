@@ -4,6 +4,9 @@ Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do si
 
 ## [0.15.1] - 2026-12-02
 
+- **Responsividade mobile e redimensionamento de modais (`*.css`, `Dashboard.tsx`):**
+  - Endurecido o redimensionamento de todos os modais (`CompanySelector`, `PlatformAdmin`, `FinancePanel`, `LegalDocumentsModal`, `NfPanel`, `Dashboard`) com centralização vertical segura (`align-items: flex-start` + `margin: auto 0`), cabeçalho fixo com corpo rolável, quebra segura de títulos/DPO e `@media (max-height: 540px)` para modo landscape e teclado virtual.
+  - Convertidos grids mobile para `minmax(0, 1fr)` (evitando estouro horizontal por `<select>`/`input` largos), habilitada rolagem horizontal fluida em tabelas amplas (`FinancePanel`, `CompanyManagementPanel`, `AdminPanel`, `Dashboard`, `PlatformPresentation`), ocultadas colunas espaçadoras vazias em telas `<=600px` (`Management`, `NfPanel`) e ajustado posicionamento mobile de `ToastNotifications`.
 - **Revalidação proativa de expiração JWT e alerta pré-expiração (`src/App.tsx`):**
   - Validação imediata do `exp` no carregamento inicial (limpando sessão expirada antes de renderizar o painel) e ao retornar à aba (`visibilitychange`).
   - Aviso preventivo 5 minutos antes do vencimento (`Sua sessão expira em 5 minutos. Salve seus lançamentos.`) e logout automático ao atingir 1 hora, alinhado ao TTL `1h` do backend.

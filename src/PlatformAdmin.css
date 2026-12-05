@@ -57,8 +57,7 @@
 
 .platform-mother-modal {
   width: min(560px, 100%);
-  max-height: 90vh;
-  overflow-y: auto;
+  max-height: calc(100dvh - 32px);
 }
 
 .platform-form-pair {
@@ -151,6 +150,7 @@
 
 .branch-form textarea {
   width: 100%;
+  min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
@@ -209,7 +209,7 @@
 
 .platform-alerts-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 10px;
 }
 
@@ -683,15 +683,28 @@
 /* Modal de Clientes da Empresa */
 .platform-clients-modal {
   width: min(840px, 100%);
-  max-height: 85vh;
+  max-height: calc(100dvh - 32px);
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+.platform-clients-modal > .management-loading,
+.platform-clients-modal > .management-empty,
+.platform-clients-modal > .management-message {
+  margin: 16px 22px 22px;
 }
 
 .platform-clients-table-scroll {
-  overflow-y: auto;
-  max-height: 55vh;
-  margin-top: 14px;
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  margin: 14px 22px 20px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.platform-clients-table-scroll .dashboard-table {
+  min-width: 520px;
 }
 
 @media (max-width: 1100px) {
@@ -701,8 +714,31 @@
 }
 
 @media (max-width: 768px) {
+  .platform-admin-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .platform-admin-actions {
+    width: 100%;
+  }
+  .platform-cascade-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .platform-alerts-header {
+    flex-wrap: wrap;
+  }
+  .platform-request-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .platform-request-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
   .platform-metrics-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .platform-mother-row {
     flex-direction: column;
@@ -724,6 +760,37 @@
   }
   .platform-branches-container {
     padding-left: 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  .platform-form-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .platform-mother-modal,
+  .platform-clients-modal {
+    max-height: calc(100dvh - 20px);
+  }
+  .platform-clients-modal > .management-loading,
+  .platform-clients-modal > .management-empty,
+  .platform-clients-modal > .management-message {
+    margin: 12px 16px 16px;
+  }
+  .platform-clients-table-scroll {
+    margin: 12px 14px 14px;
+  }
+  .platform-cascade-section {
+    padding: 14px;
+  }
+  .platform-mother-row {
+    padding: 14px;
+  }
+}
+
+@media (max-height: 540px) {
+  .platform-mother-modal,
+  .platform-clients-modal {
+    max-height: calc(100dvh - 16px);
   }
 }
 

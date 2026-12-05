@@ -242,3 +242,18 @@
   color: var(--footnote);
   font-size: 12px;
 }
+
+@media (max-width: 520px) {
+  .workspace-option-card {
+    padding: 13px 14px;
+    gap: 10px;
+  }
+
+  .workspace-create-actions {
+    flex-direction: column-reverse;
+  }
+
+  .workspace-create-actions button {
+    width: 100%;
+  }
+}

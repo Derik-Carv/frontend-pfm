@@ -15,7 +15,7 @@
 
 .privacy-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 16px;
 }
 
@@ -50,7 +50,7 @@
 
 .privacy-kv-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   gap: 10px 14px;
   margin: 0;
 }
@@ -178,4 +178,10 @@
   color: var(--ink);
   font-size: 0.84rem;
   flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+  .privacy-card {
+    padding: 15px;
+  }
 }

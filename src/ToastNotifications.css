@@ -125,3 +125,10 @@
     transform: translateY(0);
   }
 }
+
+@media (max-width: 480px) {
+  .pfm-toast-stack {
+    top: max(14px, env(safe-area-inset-top));
+    width: min(560px, calc(100vw - 20px));
+  }
+}

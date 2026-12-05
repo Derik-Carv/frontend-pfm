@@ -203,6 +203,7 @@
   border-color: var(--danger-border);
 }
 .management-form {
+  max-width: 100%;
   margin-top: 17px;
   padding: 20px;
   border: 1px solid var(--field-border);
@@ -222,6 +223,7 @@
 .management-fields textarea {
   width: 100%;
   min-width: 0;
+  max-width: 100%;
   min-height: 39px;
   padding: 8px 10px;
   border: 1px solid var(--border-strong);
@@ -320,22 +322,37 @@
   .management-details-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-@media (max-width: 600px) {
-  .management-details-grid { grid-template-columns: 1fr; }
-  .management-details-actions { justify-content: flex-end; }
-  .management-details-actions button { width: auto; max-width: 100%; }
-}
-
 @media (max-width: 720px) {
   .management-heading { align-items: stretch; flex-direction: column; }
   .management-actions { align-items: stretch; flex-direction: column; }
   .management-actions .dashboard-search { width: 100%; }
   .management-actions .management-primary { width: 100%; }
-  .management-fields { grid-template-columns: 1fr; }
+  .management-fields { grid-template-columns: minmax(0, 1fr); }
   .management-full-field { grid-column: auto; }
   .management-form { padding: 15px; }
   .management-pagination { align-items: stretch; flex-direction: column; gap: 12px; }
   .management-pagination-summary { justify-content: space-between; }
   .management-pagination-summary > span { border-right: 0; padding-right: 0; }
   .management-pagination .dashboard-page-controls { justify-content: flex-end; }
+}
+
+@media (max-width: 600px) {
+  .management-details-grid { grid-template-columns: minmax(0, 1fr); }
+  .management-details-container { padding: 14px; margin: 4px 6px 10px; }
+  .management-details-actions { justify-content: flex-end; }
+  .management-details-actions button { width: auto; max-width: 100%; }
+  .management-view .management-table-scroll .dashboard-table thead th:last-child,
+  .management-view .management-table-scroll .dashboard-table tbody tr:not(.management-details-row) td:last-child {
+    display: none;
+  }
+  .management-view .management-table-scroll .dashboard-table thead th,
+  .management-view .management-table-scroll .dashboard-table tbody tr:not(.management-details-row) td {
+    padding: 12px 10px;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 480px) {
+  .management-form-actions { flex-direction: column-reverse; align-items: stretch; }
+  .management-form-actions button { width: 100%; }
 }

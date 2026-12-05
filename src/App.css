@@ -357,6 +357,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 6px;
 }
 
@@ -441,7 +443,7 @@
 
 .field-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -457,7 +459,7 @@
 
 .account-type-switch {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   padding: 4px;
   margin-bottom: 4px;
@@ -687,8 +689,14 @@
 }
 
 @media (max-width: 520px) {
-  .field-row { grid-template-columns: 1fr; gap: 10px; }
+  .field-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .mobile-brand { margin-bottom: 28px; }
+}
+
+@media (max-width: 400px) {
+  .form-panel { padding: 66px 12px 24px; }
+  .form-wrap { padding: 22px 16px; }
+  .account-type-btn { font-size: 11.5px; padding: 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
