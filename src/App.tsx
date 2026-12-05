@@ -138,6 +138,10 @@ function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     localStorage.setItem('theme', theme)
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]')
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute('content', theme === 'dark' ? '#090c0a' : '#eef2ed')
+    }
   }, [theme])
 
   function showMessage(text: string, error = false) {

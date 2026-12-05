@@ -4,6 +4,9 @@ Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do si
 
 ## [0.15.1] - 2026-12-02
 
+- **Instalação como aplicativo móvel (PWA):**
+  - Adicionados `manifest.webmanifest`, ícones PNG (`192x192`, `512x512`, `maskable`, `apple-touch-icon.png`), `favicon.svg` da marca PFM, `offline.html` estático compatível com CSP e meta tags mobile/iOS em `index.html` com sincronização dinâmica de `theme-color`.
+  - Implementado Service Worker `public/sw.js` com cache restrito a assets/shell da mesma origem (sem armazenar chamadas de API ou requisições com `Authorization`), headers em `nginx.conf` e `vercel.json`, e prompt in-app (`InstallAppPrompt.tsx`, `src/services/pwa.ts`) com suporte a `beforeinstallprompt` (Android/Desktop) e instruções para Safari iOS.
 - **Responsividade mobile e redimensionamento de modais (`*.css`, `Dashboard.tsx`):**
   - Endurecido o redimensionamento de todos os modais (`CompanySelector`, `PlatformAdmin`, `FinancePanel`, `LegalDocumentsModal`, `NfPanel`, `Dashboard`) com centralização vertical segura (`align-items: flex-start` + `margin: auto 0`), cabeçalho fixo com corpo rolável, quebra segura de títulos/DPO e `@media (max-height: 540px)` para modo landscape e teclado virtual.
   - Convertidos grids mobile para `minmax(0, 1fr)` (evitando estouro horizontal por `<select>`/`input` largos), habilitada rolagem horizontal fluida em tabelas amplas (`FinancePanel`, `CompanyManagementPanel`, `AdminPanel`, `Dashboard`, `PlatformPresentation`), ocultadas colunas espaçadoras vazias em telas `<=600px` (`Management`, `NfPanel`) e ajustado posicionamento mobile de `ToastNotifications`.
