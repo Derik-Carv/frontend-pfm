@@ -2,6 +2,12 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.16.1] - 2026-12-05
+
+- **Correção de autopreenchimento indevido no código OTP (`src/App.tsx`, `src/App.css`):**
+  - Adicionadas chaves (`key`) distintas em todos os `<form>` de autenticação (`login`, `register-form`, `register-code`, `forgot-email`, `forgot-reset`), evitando reutilização do nó `<input>` DOM entre etapas.
+  - Convertido o campo de código da recuperação de senha (`#reset-code`) para estado controlado somente numérico (6 dígitos), com campo oculto de referência `autoComplete="username"` (`.sr-only-autofill`) e atributos `data-1p-ignore`/`data-lpignore`/`data-bwignore`/`data-form-type="otp"` em `#reset-code` e `#register-code` para impedir que gerenciadores de senha preencham o e-mail no campo do código.
+
 ## [0.16.0] - 2026-12-05
 
 - **Instalação como aplicativo móvel (PWA):**

@@ -134,6 +134,7 @@ function App() {
   // Fluxo de recuperação de senha em 2 etapas (e-mail -> código OTP + nova senha)
   const [forgotStep, setForgotStep] = useState<'email' | 'reset'>('email')
   const [forgotEmail, setForgotEmail] = useState('')
+  const [resetCode, setResetCode] = useState('')
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -346,6 +347,7 @@ function App() {
         body: JSON.stringify({ email }),
       })
       setForgotEmail(email)
+      setResetCode('')
       setForgotStep('reset')
       showMessage(result.message)
     } catch (error) {
@@ -367,6 +369,7 @@ function App() {
         method: 'POST',
         body: JSON.stringify({ email: forgotEmail }),
       })
+      setResetCode('')
       showMessage(result.message)
     } catch (error) {
       showMessage(
@@ -384,7 +387,7 @@ function App() {
     showMessage('')
 
     const formData = new FormData(event.currentTarget)
-    const code = String(formData.get('code') ?? '').trim()
+    const code = resetCode.trim()
     const newPassword = String(formData.get('newPassword') ?? '')
     const confirmPassword = String(formData.get('confirmPassword') ?? '')
 
@@ -401,6 +404,7 @@ function App() {
       })
       setUsername(forgotEmail)
       setForgotEmail('')
+      setResetCode('')
       setForgotStep('email')
       setScreen('login')
       showMessage('Senha redefinida com sucesso. Já pode entrar com a nova senha.')
@@ -815,7 +819,7 @@ function App() {
               </div>
 
               {screen === 'login' ? (
-                <form className="auth-form" onSubmit={handleLogin}>
+                <form className="auth-form" key="login" onSubmit={handleLogin}>
                   <label htmlFor="login-username">Usuário ou e-mail</label>
                   <input
                     autoComplete="username"
@@ -841,6 +845,7 @@ function App() {
                     onClick={() => {
                       setScreen('forgot')
                       setForgotStep('email')
+                      setResetCode('')
                       showMessage('')
                     }}
                     type="button"
@@ -854,7 +859,7 @@ function App() {
                 </form>
               ) : screen === 'register' ? (
                 registerStep === 'form' ? (
-                  <form className="auth-form register-form" onSubmit={handleRequestCompanyCode}>
+                  <form className="auth-form register-form" key="register-form" onSubmit={handleRequestCompanyCode}>
                     <div className="account-type-switch" role="group" aria-label="Tipo de conta">
                       <button
                         aria-pressed={registerAccountType === 'business'}
@@ -975,19 +980,27 @@ function App() {
                     </button>
                   </form>
                 ) : (
-                  <form className="auth-form" onSubmit={handleSubmitCompanyRequest}>
+                  <form className="auth-form" key="register-code" onSubmit={handleSubmitCompanyRequest}>
                     <label htmlFor="register-code">Código de verificação (6 dígitos)</label>
                     <input
+                      autoCapitalize="off"
                       autoComplete="one-time-code"
+                      autoCorrect="off"
                       className="auth-code-input"
+                      data-1p-ignore="true"
+                      data-bwignore="true"
+                      data-form-type="otp"
+                      data-lpignore="true"
                       id="register-code"
                       inputMode="numeric"
                       maxLength={6}
                       minLength={6}
-                      onChange={(e) => setRegisterCode(e.target.value.replace(/\D/g, ''))}
+                      onChange={(e) => setRegisterCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                       pattern="\d{6}"
                       placeholder="000000"
                       required
+                      spellCheck={false}
+                      type="text"
                       value={registerCode}
                     />
                     <button className="submit-button" disabled={isLoading} type="submit">
@@ -1017,7 +1030,7 @@ function App() {
                   </form>
                 )
               ) : forgotStep === 'email' ? (
-                <form className="auth-form" onSubmit={handleForgotSendCode}>
+                <form className="auth-form" key="forgot-email" onSubmit={handleForgotSendCode}>
                   <label htmlFor="forgot-email">E-mail cadastrado</label>
                   <input
                     autoComplete="email"
@@ -1034,19 +1047,39 @@ function App() {
                   </button>
                 </form>
               ) : (
-                <form className="auth-form" onSubmit={handleResetPassword}>
+                <form className="auth-form" key="forgot-reset" onSubmit={handleResetPassword}>
+                  <input
+                    aria-hidden="true"
+                    autoComplete="username"
+                    className="sr-only-autofill"
+                    name="username"
+                    readOnly
+                    tabIndex={-1}
+                    type="email"
+                    value={forgotEmail}
+                  />
                   <label htmlFor="reset-code">Código de 6 dígitos</label>
                   <input
+                    autoCapitalize="off"
                     autoComplete="one-time-code"
+                    autoCorrect="off"
                     className="auth-code-input"
+                    data-1p-ignore="true"
+                    data-bwignore="true"
+                    data-form-type="otp"
+                    data-lpignore="true"
                     id="reset-code"
                     inputMode="numeric"
                     maxLength={6}
                     minLength={6}
                     name="code"
+                    onChange={(event) => setResetCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
                     pattern="\d{6}"
                     placeholder="000000"
                     required
+                    spellCheck={false}
+                    type="text"
+                    value={resetCode}
                   />
                   <label htmlFor="reset-new-password">Nova senha</label>
                   <input
@@ -1083,6 +1116,7 @@ function App() {
                       disabled={isLoading}
                       onClick={() => {
                         setForgotStep('email')
+                        setResetCode('')
                         showMessage('')
                       }}
                       type="button"
@@ -1109,6 +1143,7 @@ function App() {
                       setScreen('login')
                       setRegisterStep('form')
                       setForgotStep('email')
+                      setResetCode('')
                     }
                     showMessage('')
                   }}

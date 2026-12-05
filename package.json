@@ -1,7 +1,7 @@
 {
   "name": "frontend-pfm",
   "private": true,
-  "version": "0.16.0",
+  "version": "0.16.1",
   "author": "Renan Miranda (https://github.com/renanbmiranda)",
   "type": "module",
   "scripts": {
