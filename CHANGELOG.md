@@ -2,7 +2,7 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
-## [0.15.1] - 2026-12-02
+## [0.16.0] - 2026-12-05
 
 - **Instalação como aplicativo móvel (PWA):**
   - Adicionados `manifest.webmanifest`, ícones PNG (`192x192`, `512x512`, `maskable`, `apple-touch-icon.png`), `favicon.svg` da marca PFM, `offline.html` estático compatível com CSP e meta tags mobile/iOS em `index.html` com sincronização dinâmica de `theme-color`.
