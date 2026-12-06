@@ -203,6 +203,28 @@
 .nf-email-modal { width: min(520px, 100%); height: auto; max-height: calc(100dvh - 24px); }
 .nf-email-form { padding: 18px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
 .nf-email-desc { margin: 0; color: var(--ink); font-size: 13px; line-height: 1.5; }
+.nf-email-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--field-border);
+  background: var(--surface-subtle);
+}
+.nf-email-summary div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nf-email-summary span { font-size: 11px; color: var(--muted); }
+.nf-email-summary strong { font-size: 13px; color: var(--heading); overflow-wrap: anywhere; }
+.nf-email-security-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--info-border);
+  background: var(--info-bg);
+  color: var(--info-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
 .nf-email-form label { display: grid; gap: 6px; color: var(--label); font-size: 11px; font-weight: 700; }
 .nf-email-form input {
   width: 100%;

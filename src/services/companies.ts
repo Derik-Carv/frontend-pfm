@@ -1,5 +1,7 @@
 import { apiRequest } from './api'
 
+export type PixKeyType = 'cnpj' | 'email' | 'phone' | 'evp'
+
 export type Company = {
   id: string
   registeredCompanyName: string
@@ -9,6 +11,9 @@ export type Company = {
   allowManualFinanceCodes?: boolean
   email?: string | null
   phone?: string | null
+  pixKeyType?: PixKeyType | null
+  pixKey?: string | null
+  pixBankName?: string | null
   motherId?: string | null
   active: boolean
 }
@@ -55,9 +60,18 @@ export type UpdateCompanyPayload = {
   allowManualFinanceCodes?: boolean
 }
 
+export type UpdateMyCompanySettingsPayload = {
+  allowManualFinanceCodes?: boolean
+  email?: string | null
+  phone?: string | null
+  pixKeyType?: PixKeyType | null
+  pixKey?: string | null
+  pixBankName?: string | null
+}
+
 export async function updateMyCompanySettings(
   token: string,
-  payload: { allowManualFinanceCodes: boolean },
+  payload: UpdateMyCompanySettingsPayload,
 ): Promise<{ message: string; company: Company }> {
   return apiRequest('/companies/me/settings', {
     method: 'PATCH',

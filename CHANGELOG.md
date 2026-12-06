@@ -2,6 +2,13 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.17.0] - 2026-12-06
+
+- **Configuração de Contato & PIX em *Minha Empresa* (`src/CompanyManagementPanel.tsx`, `src/CompanyManagementPanel.css`, `src/services/companies.ts`):**
+  - Adicionado card **"Dados de Contato & E-mail de Nota Fiscal"** para o `company_admin` preencher e-mail (`Reply-To` e rodapé), telefone e chave PIX opcional (`Não incluir PIX`, `CNPJ automático`, `E-mail`, `Telefone`, `EVP`) com Banco opcional, exibindo Razão Social e CNPJ fixos como favorecido e aviso anti-phishing.
+- **Modal endurecido de envio de Nota Fiscal (`src/NfPanel.tsx`, `src/NfPanel.css`):**
+  - Removida a referência fixa redundante; o modal passa a exibir resumo fiscal somente leitura (Nº, Cliente, Valor BRL, Data BR), aviso de preenchimento verificado via *Minha Empresa* e apenas o campo editável **E-mail de destino**, enviando `{ nfId, destinationEmail }`.
+
 ## [0.16.1] - 2026-12-05
 
 - **Correção de autopreenchimento indevido no código OTP (`src/App.tsx`, `src/App.css`):**

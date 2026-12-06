@@ -11,6 +11,7 @@ import {
   updateCompanyUser,
   type Company,
   type CompanyUser,
+  type PixKeyType,
 } from './services/companies'
 import {
   applyMaskedInput,
@@ -60,6 +61,7 @@ export function CompanyManagementPanel({
 }: CompanyManagementProps) {
   const [subTab, setSubTab] = useState<CompanySubTab>('branches')
   const [motherCompany, setMotherCompany] = useState<Company | null>(null)
+  const [activeCompany, setActiveCompany] = useState<Company | null>(null)
   const [accessibleCompanies, setAccessibleCompanies] = useState<Company[]>([])
   const [branches, setBranches] = useState<Company[]>([])
   const [users, setUsers] = useState<CompanyUser[]>([])
@@ -78,6 +80,22 @@ export function CompanyManagementPanel({
   const [isSavingUser, setIsSavingUser] = useState(false)
   const [isUpdatingSettings, setIsUpdatingSettings] = useState(false)
 
+  // Contato & PIX da empresa ativa para e-mails de Nota Fiscal
+  const [contactEmail, setContactEmail] = useState('')
+  const [contactPhone, setContactPhone] = useState('')
+  const [pixKeyType, setPixKeyType] = useState<'' | PixKeyType>('')
+  const [pixKeyInput, setPixKeyInput] = useState('')
+  const [pixBankName, setPixBankName] = useState('')
+  const [isSavingContactPix, setIsSavingContactPix] = useState(false)
+
+  function syncContactPixForm(company: Company | null) {
+    setContactEmail(company?.email || '')
+    setContactPhone(company?.phone || '')
+    setPixKeyType(company?.pixKeyType ?? '')
+    setPixKeyInput(company?.pixKey || '')
+    setPixBankName(company?.pixBankName || '')
+  }
+
   useEffect(() => {
     let active = true
 
@@ -92,9 +110,14 @@ export function CompanyManagementPanel({
         ])
         if (!active) return
 
-        const mother = meRes.companies.find((c) => !c.motherId) || meRes.companies[0] || null
+        const businessCompanies = meRes.companies.filter((c) => c.accountType !== 'personal')
+        const mother = businessCompanies.find((c) => !c.motherId) || businessCompanies[0] || null
+        const currentActive =
+          businessCompanies.find((c) => c.id === meRes.activeCompanyId) || mother
         setMotherCompany(mother)
-        setAccessibleCompanies(meRes.companies)
+        setActiveCompany(currentActive)
+        syncContactPixForm(currentActive)
+        setAccessibleCompanies(businessCompanies)
         setBranches(branchesRes.companies)
         setUsers(usersRes.users)
       } catch (err) {
@@ -226,6 +249,40 @@ export function CompanyManagementPanel({
     }
   }
 
+  async function handleSaveContactAndPix(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!activeCompany) return
+    setIsSavingContactPix(true)
+    setError('')
+    setNotice('')
+
+    try {
+      const payload = {
+        email: contactEmail.trim() || null,
+        phone: contactPhone.trim() || null,
+        pixKeyType: pixKeyType === '' ? null : pixKeyType,
+        ...(pixKeyType && pixKeyType !== 'cnpj' ? { pixKey: pixKeyInput.trim() } : {}),
+        ...(pixKeyType ? { pixBankName: pixBankName.trim() || null } : {}),
+      }
+      const res = await updateMyCompanySettings(token, payload)
+      setActiveCompany(res.company)
+      if (motherCompany && res.company.id === motherCompany.id) {
+        setMotherCompany(res.company)
+      }
+      syncContactPixForm(res.company)
+      setNotice('Dados de contato e PIX atualizados com sucesso.')
+      onCompanyChanged()
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível salvar os dados de contato e PIX.',
+      )
+    } finally {
+      setIsSavingContactPix(false)
+    }
+  }
+
   const allCompanyOptions = motherCompany
     ? [motherCompany, ...branches.filter((b) => b.id !== motherCompany.id)]
     : accessibleCompanies
@@ -330,6 +387,133 @@ export function CompanyManagementPanel({
             {motherCompany.allowManualFinanceCodes ? 'Códigos Manuais: Ativo ✓' : 'Habilitar Código Manual'}
           </button>
         </div>
+      )}
+
+      {activeCompany && (
+        <form
+          className="company-mgmt-card company-mgmt-nf-settings"
+          onSubmit={(e) => void handleSaveContactAndPix(e)}
+        >
+          <div className="company-mgmt-nf-settings-head">
+            <div>
+              <p className="dashboard-card-index">COMUNICAÇÃO &amp; PAGAMENTO DE NF</p>
+              <h3>Dados de Contato &amp; E-mail de Nota Fiscal ({activeCompany.tradeName})</h3>
+              <p className="company-mgmt-settings-hint">
+                Favorecido fixo: <strong>{activeCompany.registeredCompanyName}</strong> · CNPJ:{' '}
+                <strong>{formatCnpjDisplay(activeCompany.cnpj)}</strong>
+              </p>
+            </div>
+          </div>
+
+          <div className="company-mgmt-nf-grid">
+            <label>
+              E-mail de contato (Reply-To e rodapé da NF)
+              <input
+                type="email"
+                maxLength={150}
+                placeholder="financeiro@suaempresa.com.br"
+                value={contactEmail}
+                onChange={(e) => setContactEmail(e.target.value)}
+              />
+            </label>
+
+            <label>
+              Telefone de contato (rodapé da NF)
+              <input
+                type="text"
+                maxLength={25}
+                placeholder="(11) 99999-9999"
+                value={contactPhone}
+                onChange={(e) => setContactPhone(e.target.value)}
+              />
+            </label>
+
+            <label>
+              Chave PIX no e-mail de NF
+              <select
+                value={pixKeyType}
+                onChange={(e) => {
+                  const next = e.target.value as '' | PixKeyType
+                  setPixKeyType(next)
+                  if (next === 'cnpj') {
+                    setPixKeyInput(activeCompany.cnpj || '')
+                  } else if (next === '') {
+                    setPixKeyInput('')
+                    setPixBankName('')
+                  }
+                }}
+              >
+                <option value="">Não incluir PIX no e-mail</option>
+                <option value="cnpj">CNPJ da empresa (automático)</option>
+                <option value="email">E-mail</option>
+                <option value="phone">Telefone</option>
+                <option value="evp">Chave aleatória (EVP / UUID)</option>
+              </select>
+            </label>
+
+            {pixKeyType === 'cnpj' && (
+              <label>
+                Chave PIX (CNPJ vinculado)
+                <input
+                  type="text"
+                  readOnly
+                  value={formatCnpjDisplay(activeCompany.cnpj)}
+                />
+              </label>
+            )}
+
+            {pixKeyType !== '' && pixKeyType !== 'cnpj' && (
+              <label>
+                {pixKeyType === 'email'
+                  ? 'Chave PIX (E-mail)'
+                  : pixKeyType === 'phone'
+                    ? 'Chave PIX (Telefone com DDD)'
+                    : 'Chave PIX Aleatória (UUID)'}
+                <input
+                  type={pixKeyType === 'email' ? 'email' : 'text'}
+                  required
+                  maxLength={120}
+                  placeholder={
+                    pixKeyType === 'email'
+                      ? 'pix@suaempresa.com.br'
+                      : pixKeyType === 'phone'
+                        ? '(11) 99999-9999'
+                        : '00000000-0000-0000-0000-000000000000'
+                  }
+                  value={pixKeyInput}
+                  onChange={(e) => setPixKeyInput(e.target.value)}
+                />
+              </label>
+            )}
+
+            {pixKeyType !== '' && (
+              <label>
+                Banco (opcional)
+                <input
+                  type="text"
+                  maxLength={60}
+                  placeholder="Ex.: Banco Inter, Itaú, Nubank"
+                  value={pixBankName}
+                  onChange={(e) => setPixBankName(e.target.value)}
+                />
+              </label>
+            )}
+          </div>
+
+          <p className="company-mgmt-nf-security-note">
+            Por segurança contra golpes e phishing, o texto-base do e-mail de Nota Fiscal é padronizado pela plataforma e o favorecido exibido no bloco PIX é sempre a Razão Social e o CNPJ desta unidade.
+          </p>
+
+          <div className="company-mgmt-nf-actions">
+            <button
+              type="submit"
+              className="management-primary"
+              disabled={isSavingContactPix}
+            >
+              {isSavingContactPix ? 'Salvando...' : 'Salvar Contato e PIX'}
+            </button>
+          </div>
+        </form>
       )}
 
       {isLoading ? (

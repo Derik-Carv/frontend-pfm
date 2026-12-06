@@ -528,16 +528,8 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
     setNotice('')
 
     try {
-      const clientName = clientNames.get(emailModalNote.thirdPartyClientId) || 'Cliente'
       const payload = {
         nfId: emailModalNote.id,
-        numberNf: emailModalNote.numberNf || '',
-        type: 'Serviço Prestado',
-        value: String(emailModalNote.totalValue || '0'),
-        emissionDate: emailModalNote.emissionDate ? emailModalNote.emissionDate.slice(0, 10) : '',
-        acessKey: emailModalNote.acessKey || '',
-        clientName,
-        details: `Envio de nota fiscal ${emailModalNote.numberNf || ''} para ${clientName}`,
         destinationEmail: email,
       }
 
@@ -820,8 +812,14 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
             </header>
             <form onSubmit={(e) => void handleSendEmail(e)} className="nf-email-form">
               <p className="nf-email-desc">
-                Confirme o e-mail de destino para envio da nota fiscal <strong>{emailModalNote.numberNf || ''}</strong> do cliente <strong>{clientNames.get(emailModalNote.thirdPartyClientId) || 'Cliente'}</strong> com o anexo PDF correspondente.
+                Informe o e-mail de destino para enviar o PDF da Nota Fiscal usando o template oficial protegido da plataforma.
               </p>
+              <div className="nf-email-summary">
+                <div><span>Nota Fiscal</span><strong>Nº {emailModalNote.numberNf || 'Sem número'}</strong></div>
+                <div><span>Cliente</span><strong>{clientNames.get(emailModalNote.thirdPartyClientId) || 'Cliente'}</strong></div>
+                <div><span>Valor</span><strong>{displayMoney(emailModalNote.totalValue)}</strong></div>
+                <div><span>Emissão</span><strong>{displayDate(emailModalNote.emissionDate)}</strong></div>
+              </div>
               <label htmlFor="nf-destination-email">
                 E-mail de destino
                 <input
@@ -834,6 +832,9 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
                   autoFocus
                 />
               </label>
+              <p className="nf-email-security-note">
+                Os dados da empresa emissora, Reply-To e chave PIX (se configurada) são inseridos automaticamente a partir do cadastro verificado em <strong>Minha Empresa</strong>.
+              </p>
               <footer className="nf-preview-actions">
                 <button className="management-secondary" onClick={closeEmailModal} type="button" disabled={isSendingEmail}>Cancelar</button>
                 <button className="management-primary" type="submit" disabled={isSendingEmail}>
