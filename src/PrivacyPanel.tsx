@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { notifyError, notifySuccess } from './services/toast'
+import { notifyError, notifySuccess, notifyWarning } from './services/toast'
 import {
   anonymizeMyAccount,
   exportMyPrivacyData,
@@ -128,7 +128,7 @@ export function PrivacyPanel({ token, onLogout, onOpenLegal }: PrivacyPanelProps
   async function handleAnonymize(event: FormEvent) {
     event.preventDefault()
     if (anonConfirm !== 'ANONIMIZAR') {
-      setError('Digite exatamente ANONIMIZAR para confirmar.')
+      notifyWarning('Digite exatamente ANONIMIZAR para confirmar.')
       return
     }
     setAnonymizing(true)

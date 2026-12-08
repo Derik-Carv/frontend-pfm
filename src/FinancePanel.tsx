@@ -788,7 +788,7 @@ export default function FinancePanel({
 
   async function handleQuickCreateCostCenter() {
     if (!quickCcName.trim()) {
-      setError('Informe o nome do centro de custo.')
+      setWarningNotice('Informe o nome do centro de custo.')
       return
     }
     setError('')

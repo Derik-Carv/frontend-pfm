@@ -2,6 +2,17 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.19.0] - 2026-12-08
+
+- **SMTP próprio opcional por empresa em *Minha Empresa* (`src/CompanyManagementPanel.tsx`, `src/CompanyManagementPanel.css`, `src/services/companies.ts`):**
+  - Adicionado card **"E-mail Próprio para Cobrança / NF"** exclusivo para `company_admin`, com seleção do catálogo fechado de 8 provedores homologados, porta/SSL somente leitura, alerta para uso de senha de aplicativo (2FA), campo write-only para senha SMTP, confirmação da senha atual da conta, aceite LGPD de conta dedicada e ações de salvar, testar conexão e remover credenciais em 1 clique.
+- **Transparência de remetente no envio de Nota Fiscal (`src/NfPanel.tsx`):**
+  - Exibido dinamicamente no modal de envio se o disparo usará o SMTP próprio configurado ou o remetente padrão da plataforma (incluindo tratamento específico para o modo consolidado entre matriz e filiais).
+- **Documentação Legal LGPD (`src/LegalDocumentsModal.tsx`):**
+  - Atualizados Termos de Uso e Política de Privacidade para a versão `2026-12-08-v3`, incorporando as regras para SMTP próprio opcional por empresa e a Res. CD/ANPD nº 32/2026 (adequação UE).
+- **Refinamento de notificações (`src/AdminPanel.tsx`, `src/App.tsx`, `src/FinancePanel.tsx`, `src/PrivacyPanel.tsx`):**
+  - Ajustados alertas de validação e aviso de expiração de sessão para `notifyWarning`.
+
 ## [0.18.0] - 2026-12-08
 
 - **Filtros avançados em *Contas a Pagar / Receber* (`src/FinancePanel.tsx`, `src/FinancePanel.css`, `src/services/finance.ts`):**

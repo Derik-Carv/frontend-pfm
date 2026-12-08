@@ -13,8 +13,8 @@ type LegalDocumentsModalProps = {
 }
 
 const DEFAULT_META: LegalMetadata = {
-  termsVersion: '2026-11-24-v2',
-  privacyVersion: '2026-11-24-v2',
+  termsVersion: '2026-12-08-v3',
+  privacyVersion: '2026-12-08-v3',
   controller: {
     name: 'PFM',
     document: null,
@@ -52,7 +52,7 @@ const DEFAULT_META: LegalMetadata = {
     {
       name: 'Axiom (quando habilitado)',
       purpose: 'Telemetria técnica e logs sanitizados de produção',
-      mechanism: 'Cláusulas-Padrão Contratuais (Res. CD/ANPD nº 19/2024) / Adequação UE quando aplicável',
+      mechanism: 'Cláusulas-Padrão Contratuais (Res. CD/ANPD nº 19/2024) / Adequação União Europeia (Res. CD/ANPD nº 32/2026)',
     },
   ],
 }
@@ -138,12 +138,14 @@ export function LegalDocumentsModal({
               <ul>
                 <li><strong>Usuários da empresa e solicitantes:</strong> nome completo, CPF (mascarado em listagens), e-mail corporativo, usuário, perfil de acesso e senha em hash — tratados para execução de contrato, autenticação multi-tenant e recuperação de conta (Art. 7º, V e IX).</li>
                 <li><strong>Dados fiscais e operacionais da empresa:</strong> CNPJ, razão social, clientes PF/PJ, movimentações e arquivos PDF de NFS-e — tratados sob instrução da empresa contratante e para cumprimento de obrigações legais/regulatórias (Art. 7º, II e V).</li>
+                <li><strong>Credenciais SMTP opcionais da empresa:</strong> quando o <code>company_admin</code> opta por enviar cobranças/NFs usando e-mail próprio via catálogo pré-configurado, o usuário e a senha/Senha de Aplicativo são armazenados cifrados (AES-256-GCM) exclusivamente para execução do contrato (Art. 7º, V) como Operadora, somente para disparo de saída — sem leitura de caixa de entrada (IMAP/POP).</li>
                 <li><strong>Segurança, auditoria e incidentes:</strong> endereço IP, agente de navegador, registro de aceites, trilha de auditoria e registro de incidentes — tratados para cumprimento do dever legal de segurança e prevenção à fraude (Art. 7º, IX, Art. 37 e Art. 46).</li>
               </ul>
 
               <h3>3. Prazos de Retenção e Obrigação Fiscal</h3>
               <ul>
                 <li><strong>Códigos OTP por e-mail:</strong> expurgados automaticamente até {meta.otpRetentionHours} horas após expiração ou uso.</li>
+                <li><strong>Credenciais SMTP próprias da empresa:</strong> mantidas somente enquanto a integração estiver habilitada e eliminadas imediatamente ao remover a configuração, desativar a empresa ou executar a rotina de retenção (Art. 16 e Art. 18).</li>
                 <li><strong>Senhas de solicitações pendentes:</strong> descartadas imediatamente da tabela de solicitação no ato de aprovação ou rejeição.</li>
                 <li><strong>Solicitações rejeitadas:</strong> expurgadas após {meta.rejectedRequestRetentionDays} dias.</li>
                 <li><strong>Logs de auditoria e registro de incidentes (Res. CD/ANPD nº 15/2024):</strong> preservados por <strong>{meta.incidentRetentionYears} anos</strong> para rastreabilidade e prestação de contas.</li>
@@ -155,9 +157,9 @@ export function LegalDocumentsModal({
                 Este aplicativo <strong>não</strong> utiliza cookies de publicidade, analytics comportamental, pixels ou rastreadores de terceiros. Inclusive as fontes tipográficas da interface são empacotadas localmente na aplicação (sem chamadas externas a CDNs de fontes). O armazenamento local (<code>localStorage</code>) é empregado exclusivamente para manter o token de sessão (sem CPF no payload), a empresa selecionada e o tema claro/escuro.
               </p>
 
-              <h3>5. Transferência Internacional e Subprocessadores (Res. CD/ANPD nº 19/2024)</h3>
+              <h3>5. Transferência Internacional e Subprocessadores (Res. CD/ANPD nº 19/2024 e nº 32/2026)</h3>
               <p>
-                Quando houver transferência internacional de dados para infraestrutura ou serviços em nuvem fora do Brasil, ela observa os mecanismos legais do Art. 33 da LGPD e da Resolução CD/ANPD nº 19/2024 (Cláusulas-Padrão Contratuais da ANPD ou decisão de adequação reconhecida, como a da União Europeia):
+                Quando houver transferência internacional de dados para infraestrutura ou serviços em nuvem fora do Brasil, ela observa os mecanismos legais do Art. 33 da LGPD e das Resoluções CD/ANPD nº 19/2024 (Cláusulas-Padrão Contratuais da ANPD) e nº 32/2026 (reconhecimento de adequação da União Europeia). Caso a empresa opte por cadastrar credenciais SMTP próprias, o provedor de e-mail escolhido atua sob contratação direta da própria empresa Controladora (e não como subprocessador da PFM):
               </p>
               <ul>
                 {meta.subprocessors.map((sub) => (
@@ -189,13 +191,14 @@ export function LegalDocumentsModal({
               <ul>
                 <li>Cabe exclusivamente ao <code>company_admin</code> da empresa cadastrar, revisar permissões, desativar usuários da própria equipe e atender solicitações de eliminação/anonimização de clientes PF na aba Clientes.</li>
                 <li>A empresa declara possuir base legal válida sob a LGPD para inserir dados de seus clientes, prestadores e notas fiscais na plataforma.</li>
+                <li>Se habilitar envio por SMTP próprio, a contratante compromete-se a usar conta dedicada de cobrança (ex.: <code>financeiro@</code>) ou <strong>Senha de Aplicativo</strong> (nunca a senha pessoal principal de sócios/administradores), responder pela autorização do remetente e observar normas anti-spam (o texto-base de NF permanece padronizado pela plataforma).</li>
                 <li>Cada usuário é responsável pela guarda de suas credenciais e códigos OTP.</li>
               </ul>
 
               <h3>3. Deveres da Operadora e Incidentes (Res. CD/ANPD nº 15/2024)</h3>
               <ul>
-                <li>Manter isolamento lógico estrito por tenant, criptografia em trânsito (HTTPS/TLS), hash de senhas, mascaramento de CPF e trilha de auditoria persistida por {meta.auditLogRetentionYears} anos.</li>
-                <li>Comunicar a ANPD e os titulares em até <strong>{meta.incidentNotificationBusinessDays} dias úteis</strong> (ou até <strong>{meta.smallAgentNotificationBusinessDays} dias úteis</strong> quando aplicável o regime diferenciado de Agente de Pequeno Porte — Res. CD/ANPD nº 2/2022 e nº 15/2024) caso ocorra incidente com risco ou dano relevante, mantendo registro interno por {meta.incidentRetentionYears} anos e avisando prontamente o Controlador contratante.</li>
+                <li>Manter isolamento lógico estrito por tenant, criptografia em trânsito (HTTPS/TLS), hash de senhas, cifragem AES-256-GCM de credenciais SMTP opcionais com eliminação imediata na revogação, mascaramento de CPF e trilha de auditoria persistida por {meta.auditLogRetentionYears} anos.</li>
+                <li>Comunicar a ANPD e os titulares em até <strong>{meta.incidentNotificationBusinessDays} dias úteis</strong> (ou até <strong>{meta.smallAgentNotificationBusinessDays} dias úteis</strong> quando aplicável o regime diferenciado de Agente de Pequeno Porte — Res. CD/ANPD nº 2/2022 e nº 15/2024) caso ocorra incidente com risco ou dano relevante, mantendo registro interno por {meta.incidentRetentionYears} anos e avisando prontamente o Controlador contratante (inclusive para revogação/troca imediata de senha SMTP quando aplicável).</li>
               </ul>
 
               <h3>4. Encerramento, Preservação Legal e Foro</h3>

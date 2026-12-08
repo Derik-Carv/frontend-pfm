@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { apiRequest, clearTenantContext, getSelectedCompanyId, setTenantContext } from './services/api'
 import { getMyCompanies, type Company } from './services/companies'
 import { acceptLegalDocuments, getPrivacyMe, getPublicLegalMetadata } from './services/privacy'
-import { notifyError, notifySuccess } from './services/toast'
+import { notifyError, notifySuccess, notifyWarning } from './services/toast'
 import { LegalDocumentsModal, type LegalDocKind } from './LegalDocumentsModal'
 import PlatformPresentation from './PlatformPresentation'
 import Dashboard from './Dashboard'
@@ -145,10 +145,12 @@ function App() {
     }
   }, [theme])
 
-  function showMessage(text: string, error = false) {
+  function showMessage(text: string, tone: boolean | 'error' | 'warning' | 'success' = false) {
     if (!text.trim()) return
-    if (error) {
+    if (tone === true || tone === 'error') {
       notifyError(text)
+    } else if (tone === 'warning') {
+      notifyWarning(text)
     } else {
       notifySuccess(text)
     }
@@ -188,11 +190,14 @@ function App() {
       setLegalAcceptanceRequired(needsLegal)
       localStorage.setItem('legalAcceptanceRequired', String(needsLegal))
       setLegalAgreeChecked(false)
-      showMessage(result.passwordChangeRequired
-        ? 'Por segurança, defina uma nova senha antes de acessar o painel.'
-        : needsLegal
-          ? 'Confirme a leitura dos Termos de Uso e Política de Privacidade (LGPD).'
-          : 'Login realizado com sucesso.')
+      showMessage(
+        result.passwordChangeRequired
+          ? 'Por segurança, defina uma nova senha antes de acessar o painel.'
+          : needsLegal
+            ? 'Confirme a leitura dos Termos de Uso e Política de Privacidade (LGPD).'
+            : 'Login realizado com sucesso.',
+        result.passwordChangeRequired || needsLegal ? 'warning' : 'success',
+      )
     } catch (error) {
       showMessage(
         error instanceof Error ? error.message : 'Não foi possível entrar.',
@@ -216,7 +221,7 @@ function App() {
     const acceptedLegal = formData.get('acceptedLegal') === 'on'
     if (!acceptedLegal) {
       setIsLoading(false)
-      showMessage('É obrigatório aceitar os Termos de Uso e a Política de Privacidade (LGPD).', true)
+      showMessage('É obrigatório aceitar os Termos de Uso e a Política de Privacidade (LGPD).', 'warning')
       return
     }
     const draft: CompanyRequestDraft = {
@@ -392,7 +397,7 @@ function App() {
     const confirmPassword = String(formData.get('confirmPassword') ?? '')
 
     if (newPassword !== confirmPassword) {
-      showMessage('A confirmação não corresponde à nova senha.', true)
+      showMessage('A confirmação não corresponde à nova senha.', 'warning')
       setIsLoading(false)
       return
     }
@@ -429,12 +434,12 @@ function App() {
     const confirmation = String(formData.get('confirmPassword') ?? '')
 
     if (newPassword !== confirmation) {
-      showMessage('A confirmação não corresponde à nova senha.', true)
+      showMessage('A confirmação não corresponde à nova senha.', 'warning')
       setIsLoading(false)
       return
     }
     if (newPassword === currentPassword) {
-      showMessage('A nova senha precisa ser diferente da senha atual.', true)
+      showMessage('A nova senha precisa ser diferente da senha atual.', 'warning')
       setIsLoading(false)
       return
     }
@@ -466,7 +471,7 @@ function App() {
     }
   }
 
-  const handleLogout = useCallback((reason?: unknown, isError = false) => {
+  const handleLogout = useCallback((reason?: unknown, tone: boolean | 'error' | 'warning' | 'success' = false) => {
     clearTenantContext()
     localStorage.removeItem('token')
     localStorage.removeItem('passwordChangeRequired')
@@ -481,21 +486,21 @@ function App() {
       typeof reason === 'string' && reason.trim()
         ? reason
         : 'Você saiu da sua conta.'
-    showMessage(message, isError === true)
+    showMessage(message, tone)
   }, [])
 
   useEffect(() => {
     if (!token) return
     const { exp } = decodeJwtPayload(token)
     if (exp === null) {
-      handleLogout('Sua sessão expirou. Faça login novamente.', true)
+      handleLogout('Sua sessão expirou. Faça login novamente.', 'warning')
       return
     }
 
     const expireAtMs = exp * 1000
     const remainingMs = expireAtMs - Date.now()
     if (remainingMs <= 0) {
-      handleLogout('Sua sessão expirou. Faça login novamente.', true)
+      handleLogout('Sua sessão expirou. Faça login novamente.', 'warning')
       return
     }
 
@@ -503,17 +508,17 @@ function App() {
     let warningTimer: number | undefined
     if (remainingMs > warningLeadMs) {
       warningTimer = window.setTimeout(() => {
-        notifyError('Sua sessão expira em 5 minutos. Salve seus lançamentos.')
+        notifyWarning('Sua sessão expira em 5 minutos. Salve seus lançamentos.')
       }, remainingMs - warningLeadMs)
     }
 
     const expiryTimer = window.setTimeout(() => {
-      handleLogout('Sua sessão expirou após 1 hora. Faça login novamente.', true)
+      handleLogout('Sua sessão expirou após 1 hora. Faça login novamente.', 'warning')
     }, remainingMs)
 
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible' && isJwtExpired(token, 0)) {
-        handleLogout('Sua sessão expirou. Faça login novamente.', true)
+        handleLogout('Sua sessão expirou. Faça login novamente.', 'warning')
       }
     }
     document.addEventListener('visibilitychange', onVisibilityChange)

@@ -1,17 +1,22 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { notifyError, notifySuccess } from './services/toast'
+import { notifyError, notifySuccess, notifyWarning } from './services/toast'
 import {
   getMyCompanies,
   listBranches,
   createBranch,
   updateBranchCompany,
   updateMyCompanySettings,
+  saveCompanySmtp,
+  testCompanySmtp,
+  removeCompanySmtp,
   getCompanyUsers,
   createCompanyUser,
   updateCompanyUser,
+  SMTP_PROVIDER_OPTIONS,
   type Company,
   type CompanyUser,
   type PixKeyType,
+  type SmtpProviderId,
 } from './services/companies'
 import {
   applyMaskedInput,
@@ -88,12 +93,29 @@ export function CompanyManagementPanel({
   const [pixBankName, setPixBankName] = useState('')
   const [isSavingContactPix, setIsSavingContactPix] = useState(false)
 
+  // SMTP próprio da empresa ativa (opcional, criptografado AES-256-GCM)
+  const [smtpProvider, setSmtpProvider] = useState<SmtpProviderId>('hostinger')
+  const [smtpUser, setSmtpUser] = useState('')
+  const [smtpPassword, setSmtpPassword] = useState('')
+  const [smtpCurrentPassword, setSmtpCurrentPassword] = useState('')
+  const [smtpConsentAccepted, setSmtpConsentAccepted] = useState(false)
+  const [isSavingSmtp, setIsSavingSmtp] = useState(false)
+  const [isTestingSmtp, setIsTestingSmtp] = useState(false)
+
   function syncContactPixForm(company: Company | null) {
     setContactEmail(company?.email || '')
     setContactPhone(company?.phone || '')
     setPixKeyType(company?.pixKeyType ?? '')
     setPixKeyInput(company?.pixKey || '')
     setPixBankName(company?.pixBankName || '')
+  }
+
+  function syncSmtpForm(company: Company | null) {
+    setSmtpProvider(company?.smtpProvider ?? 'hostinger')
+    setSmtpUser(company?.smtpUser || '')
+    setSmtpPassword('')
+    setSmtpCurrentPassword('')
+    setSmtpConsentAccepted(false)
   }
 
   useEffect(() => {
@@ -117,6 +139,7 @@ export function CompanyManagementPanel({
         setMotherCompany(mother)
         setActiveCompany(currentActive)
         syncContactPixForm(currentActive)
+        syncSmtpForm(currentActive)
         setAccessibleCompanies(businessCompanies)
         setBranches(branchesRes.companies)
         setUsers(usersRes.users)
@@ -282,6 +305,90 @@ export function CompanyManagementPanel({
       setIsSavingContactPix(false)
     }
   }
+
+  async function handleSaveCompanySmtp(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!activeCompany) return
+    if (!smtpConsentAccepted) {
+      notifyWarning('Confirme a ciência LGPD de uso de conta dedicada ou Senha de Aplicativo.')
+      return
+    }
+
+    setIsSavingSmtp(true)
+    setError('')
+    setNotice('')
+    try {
+      const res = await saveCompanySmtp(token, {
+        provider: smtpProvider,
+        smtpUser: smtpUser.trim().toLowerCase(),
+        smtpPassword,
+        currentPassword: smtpCurrentPassword,
+        acceptDedicatedAccountNotice: true,
+      })
+      setActiveCompany(res.company)
+      if (motherCompany && res.company.id === motherCompany.id) {
+        setMotherCompany(res.company)
+      }
+      syncSmtpForm(res.company)
+      setNotice(res.message)
+      onCompanyChanged()
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível salvar as credenciais SMTP.',
+      )
+    } finally {
+      setIsSavingSmtp(false)
+    }
+  }
+
+  async function handleTestCompanySmtp() {
+    setIsTestingSmtp(true)
+    setError('')
+    setNotice('')
+    try {
+      const res = await testCompanySmtp(token)
+      setNotice(`${res.message} (${res.smtpUser})`)
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Falha ao testar conexão SMTP.',
+      )
+    } finally {
+      setIsTestingSmtp(false)
+    }
+  }
+
+  async function handleRemoveCompanySmtp() {
+    if (!activeCompany?.smtpConfigured) return
+    setIsSavingSmtp(true)
+    setError('')
+    setNotice('')
+    try {
+      const res = await removeCompanySmtp(token)
+      setActiveCompany(res.company)
+      if (motherCompany && res.company.id === motherCompany.id) {
+        setMotherCompany(res.company)
+      }
+      syncSmtpForm(res.company)
+      setNotice(res.message)
+      onCompanyChanged()
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível remover as credenciais SMTP.',
+      )
+    } finally {
+      setIsSavingSmtp(false)
+    }
+  }
+
+  const selectedSmtpMeta =
+    SMTP_PROVIDER_OPTIONS.find((item) => item.id === smtpProvider) ||
+    SMTP_PROVIDER_OPTIONS[0]
 
   const allCompanyOptions = motherCompany
     ? [motherCompany, ...branches.filter((b) => b.id !== motherCompany.id)]
@@ -511,6 +618,150 @@ export function CompanyManagementPanel({
               disabled={isSavingContactPix}
             >
               {isSavingContactPix ? 'Salvando...' : 'Salvar Contato e PIX'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {activeCompany && (
+        <form
+          className="company-mgmt-card company-mgmt-nf-settings"
+          onSubmit={(e) => void handleSaveCompanySmtp(e)}
+        >
+          <div className="company-mgmt-nf-settings-head">
+            <div>
+              <p className="dashboard-card-index">ENVIO AUTOMÁTICO POR DOMÍNIO PRÓPRIO (OPCIONAL)</p>
+              <h3>E-mail Próprio para Cobrança / NF ({activeCompany.tradeName})</h3>
+              <p className="company-mgmt-settings-hint">
+                Por padrão, as NFs saem pelo remetente oficial do sistema com <code>Reply-To</code> para o seu e-mail. Opcionalmente, configure um provedor homologado somente para disparos de saída de NF/cobrança.
+              </p>
+            </div>
+            <span className={`company-mgmt-smtp-badge ${activeCompany.smtpConfigured ? 'is-active' : ''}`}>
+              {activeCompany.smtpConfigured
+                ? `Ativo: ${SMTP_PROVIDER_OPTIONS.find((p) => p.id === activeCompany.smtpProvider)?.label || activeCompany.smtpProvider} · ${activeCompany.smtpUser}`
+                : 'Usando remetente padrão da plataforma'}
+            </span>
+          </div>
+
+          <div className="company-mgmt-nf-grid">
+            <label>
+              Provedor SMTP pré-configurado
+              <select
+                value={smtpProvider}
+                onChange={(e) => setSmtpProvider(e.target.value as SmtpProviderId)}
+              >
+                {SMTP_PROVIDER_OPTIONS.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Servidor / Porta (fixos por segurança)
+              <input
+                type="text"
+                readOnly
+                value={`${selectedSmtpMeta.host}:${selectedSmtpMeta.port}`}
+              />
+            </label>
+
+            <label>
+              E-mail de envio (login SMTP)
+              <input
+                type="email"
+                required
+                maxLength={150}
+                autoComplete="off"
+                placeholder="cobranca@suaempresa.com.br"
+                value={smtpUser}
+                onChange={(e) => setSmtpUser(e.target.value)}
+              />
+            </label>
+
+            <label>
+              {selectedSmtpMeta.requiresAppPassword
+                ? 'Senha de Aplicativo (App Password)'
+                : 'Senha SMTP / Senha de Aplicativo'}
+              <input
+                type="password"
+                required
+                minLength={4}
+                maxLength={200}
+                autoComplete="new-password"
+                placeholder={activeCompany.smtpConfigured ? '•••••••• (informe para substituir)' : 'Informe a senha SMTP'}
+                value={smtpPassword}
+                onChange={(e) => setSmtpPassword(e.target.value)}
+              />
+            </label>
+
+            <label>
+              Sua senha atual no PFM (confirmação)
+              <input
+                type="password"
+                required
+                maxLength={128}
+                autoComplete="current-password"
+                placeholder="Confirme sua senha de acesso"
+                value={smtpCurrentPassword}
+                onChange={(e) => setSmtpCurrentPassword(e.target.value)}
+              />
+            </label>
+          </div>
+
+          {selectedSmtpMeta.requiresAppPassword && (
+            <p className="company-mgmt-smtp-warn">
+              <strong>Atenção ({selectedSmtpMeta.label}):</strong> provedores corporativos modernos bloqueiam senha comum de login. Ative a verificação em 2 etapas no provedor e gere uma <strong>Senha de Aplicativo</strong> exclusiva para envio SMTP.
+            </p>
+          )}
+
+          <p className="company-mgmt-nf-security-note">
+            <strong>Conformidade LGPD &amp; Segurança:</strong> a senha informada é cifrada com AES-256-GCM (chave fora do banco), nunca é exibida novamente nem exportada, e é usada <strong>exclusivamente</strong> para disparos de saída de cobrança/NF desta unidade (sem leitura de caixa de entrada). Você pode revogar e apagar a credencial a qualquer momento.
+          </p>
+
+          <label className="company-mgmt-smtp-consent">
+            <input
+              type="checkbox"
+              checked={smtpConsentAccepted}
+              onChange={(e) => setSmtpConsentAccepted(e.target.checked)}
+            />
+            <span>
+              Declaro que a conta informada é dedicada para cobrança/NF (ou usa Senha de Aplicativo), pertence à empresa e autorizo seu uso estrito para envio automatizado conforme a Política de Privacidade e Termos LGPD.
+            </span>
+          </label>
+
+          <div className="company-mgmt-nf-actions">
+            {activeCompany.smtpConfigured && (
+              <>
+                <button
+                  type="button"
+                  className="management-secondary"
+                  disabled={isTestingSmtp || isSavingSmtp}
+                  onClick={() => void handleTestCompanySmtp()}
+                >
+                  {isTestingSmtp ? 'Testando conexão...' : 'Testar conexão SMTP'}
+                </button>
+                <button
+                  type="button"
+                  className="management-danger"
+                  disabled={isSavingSmtp || isTestingSmtp}
+                  onClick={() => void handleRemoveCompanySmtp()}
+                >
+                  Remover credenciais SMTP
+                </button>
+              </>
+            )}
+            <button
+              type="submit"
+              className="management-primary"
+              disabled={isSavingSmtp || isTestingSmtp}
+            >
+              {isSavingSmtp
+                ? 'Salvando...'
+                : activeCompany.smtpConfigured
+                  ? 'Atualizar SMTP Próprio'
+                  : 'Salvar Credenciais SMTP'}
             </button>
           </div>
         </form>

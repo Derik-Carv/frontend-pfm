@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
 import { apiRequest } from './services/api'
-import { notifyError, notifySuccess } from './services/toast'
+import { notifyError, notifySuccess, notifyWarning } from './services/toast'
 import { PlatformAdminDashboard } from './PlatformAdmin'
 import {
   digitsOnly,
@@ -263,7 +263,7 @@ function AdminPanel({ token, onLogout }: AdminPanelProps) {
   function openEdit(record: Record<string, unknown>) {
     const id = typeof record.id === 'string' ? record.id : ''
     if (!id) {
-      setError('Este registro não possui um identificador editável.')
+      notifyWarning('Este registro não possui um identificador editável.')
       return
     }
     setError('')
@@ -287,7 +287,7 @@ function AdminPanel({ token, onLogout }: AdminPanelProps) {
     const fields = fieldsByTable[table]
     const missing = fields.find((field) => field.required && !editor.values[field.key])
     if (missing && !(editor.id && missing.key === 'password')) {
-      setError(`Preencha o campo "${missing.label}".`)
+      notifyWarning(`Preencha o campo "${missing.label}".`)
       return
     }
     setIsSaving(true)

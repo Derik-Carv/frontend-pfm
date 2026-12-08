@@ -1,6 +1,34 @@
 import { apiRequest } from './api'
 
 export type PixKeyType = 'cnpj' | 'email' | 'phone' | 'evp'
+export type SmtpProviderId =
+  | 'hostinger'
+  | 'locaweb'
+  | 'kinghost'
+  | 'zoho'
+  | 'gmail'
+  | 'outlook'
+  | 'uol'
+  | 'terra'
+
+export type SmtpProviderOption = {
+  id: SmtpProviderId
+  label: string
+  host: string
+  port: number
+  requiresAppPassword: boolean
+}
+
+export const SMTP_PROVIDER_OPTIONS: SmtpProviderOption[] = [
+  { id: 'hostinger', label: 'Hostinger', host: 'smtp.hostinger.com', port: 465, requiresAppPassword: false },
+  { id: 'locaweb', label: 'Locaweb', host: 'email-ssl.com.br', port: 465, requiresAppPassword: false },
+  { id: 'kinghost', label: 'KingHost', host: 'smtp.kinghost.net', port: 465, requiresAppPassword: false },
+  { id: 'zoho', label: 'Zoho Mail', host: 'smtp.zoho.com', port: 465, requiresAppPassword: true },
+  { id: 'gmail', label: 'Google Workspace / Gmail', host: 'smtp.gmail.com', port: 465, requiresAppPassword: true },
+  { id: 'outlook', label: 'Microsoft 365 / Outlook', host: 'smtp.office365.com', port: 587, requiresAppPassword: true },
+  { id: 'uol', label: 'UOL Host', host: 'smtps.uol.com.br', port: 465, requiresAppPassword: false },
+  { id: 'terra', label: 'Terra Empresas', host: 'smtp.terra.com.br', port: 465, requiresAppPassword: false },
+]
 
 export type Company = {
   id: string
@@ -14,6 +42,10 @@ export type Company = {
   pixKeyType?: PixKeyType | null
   pixKey?: string | null
   pixBankName?: string | null
+  smtpProvider?: SmtpProviderId | null
+  smtpUser?: string | null
+  smtpConfigured?: boolean
+  smtpUpdatedAt?: string | null
   motherId?: string | null
   active: boolean
 }
@@ -77,6 +109,43 @@ export async function updateMyCompanySettings(
     method: 'PATCH',
     headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify(payload),
+  })
+}
+
+export type UpdateCompanySmtpPayload = {
+  provider: SmtpProviderId
+  smtpUser: string
+  smtpPassword: string
+  currentPassword: string
+  acceptDedicatedAccountNotice: true
+}
+
+export async function saveCompanySmtp(
+  token: string,
+  payload: UpdateCompanySmtpPayload,
+): Promise<{ message: string; company: Company }> {
+  return apiRequest('/companies/me/smtp', {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function testCompanySmtp(
+  token: string,
+): Promise<{ message: string; provider: SmtpProviderId; smtpUser: string }> {
+  return apiRequest('/companies/me/smtp/test', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+}
+
+export async function removeCompanySmtp(
+  token: string,
+): Promise<{ message: string; company: Company }> {
+  return apiRequest('/companies/me/smtp', {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
   })
 }
 

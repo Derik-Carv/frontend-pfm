@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { apiFileRequest, apiRequest, ApiRequestError } from './services/api'
+import { apiFileRequest, apiRequest, ApiRequestError, getViewScope } from './services/api'
+import { getMyCompanies } from './services/companies'
 import { extractNfFields, type ExtractedNfFields, type NfPdfField } from './services/nfPdf'
-import { notifyError, notifySuccess } from './services/toast'
+import { notifyError, notifySuccess, notifyWarning } from './services/toast'
 import './NfPanel.css'
 
 type FiscalNote = {
@@ -152,7 +153,9 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
   const [deactivatingNote, setDeactivatingNote] = useState<FiscalNote | null>(null)
   const [sendingEmailNoteId, setSendingEmailNoteId] = useState<string | null>(null)
   const [emailModalNote, setEmailModalNote] = useState<FiscalNote | null>(null)
+  const emailModalNoteIdRef = useRef<string | null>(null)
   const [emailModalDestination, setEmailModalDestination] = useState('')
+  const [emailSenderLabel, setEmailSenderLabel] = useState('remetente padrão da plataforma (com Reply-To da empresa)')
   const [isSendingEmail, setIsSendingEmail] = useState(false)
   const [previewNote, setPreviewNote] = useState<FiscalNote | null>(null)
   const [previewUrl, setPreviewUrl] = useState('')
@@ -339,11 +342,11 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (draftFilters.min_value && draftFilters.max_value && Number(draftFilters.min_value) > Number(draftFilters.max_value)) {
-      setError('O valor mínimo não pode ser maior que o valor máximo.')
+      notifyWarning('O valor mínimo não pode ser maior que o valor máximo.')
       return
     }
     if (draftFilters.start_date && draftFilters.end_date && draftFilters.start_date > draftFilters.end_date) {
-      setError('A data inicial não pode ser posterior à data final.')
+      notifyWarning('A data inicial não pode ser posterior à data final.')
       return
     }
     setError('')
@@ -367,7 +370,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
     const data = new FormData(event.currentTarget)
     const file = data.get('file')
     if (!(file instanceof File) || file.size === 0 || file.type !== 'application/pdf') {
-      setError('Selecione um arquivo PDF válido e não vazio.')
+      notifyWarning('Selecione um arquivo PDF válido e não vazio.')
       setIsSaving(false)
       return
     }
@@ -382,12 +385,12 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
       servicesId: String(data.get('servicesId') ?? '').trim(),
     }
     if (!/^\d{44}$|^\d{50}$/.test(nf.acessKey)) {
-      setError('A chave de acesso deve conter 44 ou 50 dígitos numéricos.')
+      notifyWarning('A chave de acesso deve conter 44 ou 50 dígitos numéricos.')
       setIsSaving(false)
       return
     }
     if (!Number.isFinite(nf.totalValue) || nf.totalValue <= 0) {
-      setError('O valor total deve ser maior que zero.')
+      notifyWarning('O valor total deve ser maior que zero.')
       setIsSaving(false)
       return
     }
@@ -448,7 +451,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
 
   async function openNfFile(note: FiscalNote, download: boolean) {
     if (note.hasFile === false) {
-      setError('Esta nota não possui um PDF disponível. Use "Anexar PDF" para enviar o arquivo.')
+      notifyWarning('Esta nota não possui um PDF disponível. Use "Anexar PDF" para enviar o arquivo.')
       return
     }
     if (!download) {
@@ -501,13 +504,41 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
   }
 
   function openEmailModal(note: FiscalNote) {
+    emailModalNoteIdRef.current = note.id
     setEmailModalNote(note)
     setEmailModalDestination('')
+    setEmailSenderLabel('remetente padrão da plataforma (com Reply-To da empresa)')
     setError('')
     setNotice('')
+    void getMyCompanies(token)
+      .then((res) => {
+        if (emailModalNoteIdRef.current !== note.id) return
+        if (getViewScope() === 'consolidated') {
+          const businessCompanies = res.companies.filter((c) => c.accountType !== 'personal')
+          const smtpEnabled = businessCompanies.filter((c) => c.smtpConfigured && c.smtpUser)
+          if (smtpEnabled.length === 0) {
+            setEmailSenderLabel('remetente padrão da plataforma (com Reply-To da unidade emissora)')
+          } else if (businessCompanies.length === 1) {
+            setEmailSenderLabel(`SMTP próprio da empresa (${smtpEnabled[0].smtpUser})`)
+          } else {
+            setEmailSenderLabel(
+              'SMTP próprio da unidade emissora (ou remetente padrão da plataforma, conforme configuração da unidade)',
+            )
+          }
+          return
+        }
+        const activeComp =
+          res.companies.find((c) => c.id === res.activeCompanyId) ||
+          res.companies.find((c) => c.accountType !== 'personal')
+        if (activeComp?.smtpConfigured && activeComp.smtpUser) {
+          setEmailSenderLabel(`SMTP próprio da empresa (${activeComp.smtpUser})`)
+        }
+      })
+      .catch(() => {})
   }
 
   function closeEmailModal() {
+    emailModalNoteIdRef.current = null
     setEmailModalNote(null)
     setEmailModalDestination('')
   }
@@ -518,7 +549,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
 
     const email = emailModalDestination.trim()
     if (!email) {
-      setError('Informe um e-mail de destino válido.')
+      notifyWarning('Informe um e-mail de destino válido.')
       return
     }
 
@@ -833,7 +864,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
                 />
               </label>
               <p className="nf-email-security-note">
-                Os dados da empresa emissora, Reply-To e chave PIX (se configurada) são inseridos automaticamente a partir do cadastro verificado em <strong>Minha Empresa</strong>.
+                Envio via <strong>{emailSenderLabel}</strong>. Os dados da empresa emissora, Reply-To e chave PIX (se configurada) são inseridos automaticamente a partir do cadastro verificado em <strong>Minha Empresa</strong>.
               </p>
               <footer className="nf-preview-actions">
                 <button className="management-secondary" onClick={closeEmailModal} type="button" disabled={isSendingEmail}>Cancelar</button>
