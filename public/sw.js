@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pfm-shell-v0.16.1'
+const CACHE_NAME = 'pfm-shell-v0.18.0'
 const PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/favicon.svg',

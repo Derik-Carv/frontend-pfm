@@ -106,15 +106,64 @@ const CATEGORY_KIND_LABELS: Record<CategoryKind, string> = {
   transfer: 'Transferência',
 }
 
-function getMonthBounds() {
+type EntrySortOption =
+  | 'default'
+  | 'due_asc'
+  | 'due_desc'
+  | 'amount_desc'
+  | 'amount_asc'
+  | 'open_desc'
+
+const ENTRY_SORT_LABELS: Record<EntrySortOption, string> = {
+  default: 'Padrão (mais recentes)',
+  due_asc: 'Vencimento mais próximo',
+  due_desc: 'Vencimento mais distante',
+  amount_desc: 'Maior valor líquido',
+  amount_asc: 'Menor valor líquido',
+  open_desc: 'Maior saldo em aberto',
+}
+
+function formatLocalDateIso(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function getDatePresets() {
   const now = new Date()
-  const y = now.getFullYear()
-  const m = String(now.getMonth() + 1).padStart(2, '0')
-  const lastDay = new Date(y, now.getMonth() + 1, 0).getDate()
+  const today = formatLocalDateIso(now)
+  const plus7 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7)
+  const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+  const thisMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0)
+  const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+  const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0)
   return {
-    today: now.toISOString().slice(0, 10),
-    from: `${y}-${m}-01`,
-    to: `${y}-${m}-${String(lastDay).padStart(2, '0')}`,
+    today,
+    next7Days: formatLocalDateIso(plus7),
+    thisMonthFrom: formatLocalDateIso(thisMonthStart),
+    thisMonthTo: formatLocalDateIso(thisMonthEnd),
+    lastMonthFrom: formatLocalDateIso(lastMonthStart),
+    lastMonthTo: formatLocalDateIso(lastMonthEnd),
+  }
+}
+
+function getMonthBounds() {
+  const presets = getDatePresets()
+  return {
+    today: presets.today,
+    from: presets.thisMonthFrom,
+    to: presets.thisMonthTo,
+  }
+}
+
+function parseOptionalCents(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  try {
+    return parseCurrencyInputToCents(trimmed)
+  } catch {
+    return null
   }
 }
 
@@ -213,12 +262,26 @@ export default function FinancePanel({
   // Entries list & filters
   const [entries, setEntries] = useState<FinancialEntry[]>([])
   const [entriesPage, setEntriesPage] = useState(1)
+  const [entriesLimit, setEntriesLimit] = useState<15 | 25 | 50 | 100>(15)
   const [entriesTotalPages, setEntriesTotalPages] = useState(1)
   const [entriesTotal, setEntriesTotal] = useState(0)
   const [filterType, setFilterType] = useState<'' | EntryType>('')
   const [filterStatus, setFilterStatus] = useState<'' | EntryStatus>('')
   const [filterCategoryId, setFilterCategoryId] = useState('')
+  const [filterCostCenterId, setFilterCostCenterId] = useState('')
+  const [filterClientId, setFilterClientId] = useState('')
+  const [filterCounterparties, setFilterCounterparties] = useState<FinanceCounterparty[]>([])
+  const [filterDueFrom, setFilterDueFrom] = useState('')
+  const [filterDueTo, setFilterDueTo] = useState('')
+  const [filterCompetenceFrom, setFilterCompetenceFrom] = useState('')
+  const [filterCompetenceTo, setFilterCompetenceTo] = useState('')
+  const [filterExcludeIntercompany, setFilterExcludeIntercompany] = useState(false)
+  const [filterMinAmount, setFilterMinAmount] = useState('')
+  const [filterMaxAmount, setFilterMaxAmount] = useState('')
+  const [filterSort, setFilterSort] = useState<EntrySortOption>('default')
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
   const [filterSearch, setFilterSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
 
   // Master-Detail expanded entry + settlements
   const [expandedEntryId, setExpandedEntryId] = useState<string | null>(null)
@@ -357,16 +420,47 @@ export default function FinancePanel({
     }
   }, [cashflowFrom, cashflowTo, handleLoadError, token])
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(filterSearch.trim())
+    }, 250)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [filterSearch])
+
+  useEffect(() => {
+    if (subTab !== 'entries' || isPersonal) return
+    let active = true
+    void listFinanceCounterparties(token, '', 50)
+      .then((res) => {
+        if (active) setFilterCounterparties(res.counterparties)
+      })
+      .catch(() => {
+        // Counterparty filter stays optional if endpoint returns empty or restricted
+      })
+    return () => {
+      active = false
+    }
+  }, [isPersonal, subTab, token])
+
   const loadEntries = useCallback(async () => {
     setLoadErrorMessage('')
     try {
       const res = await listFinancialEntries(token, {
         page: entriesPage,
-        limit: 15,
+        limit: entriesLimit,
         ...(filterType ? { entryType: filterType } : {}),
         ...(filterStatus ? { status: filterStatus } : {}),
         ...(filterCategoryId ? { categoryId: filterCategoryId } : {}),
-        ...(filterSearch.trim() ? { search: filterSearch.trim() } : {}),
+        ...(filterCostCenterId ? { costCenterId: filterCostCenterId } : {}),
+        ...(filterClientId ? { clientId: filterClientId } : {}),
+        ...(filterDueFrom ? { dueFrom: filterDueFrom } : {}),
+        ...(filterDueTo ? { dueTo: filterDueTo } : {}),
+        ...(filterCompetenceFrom ? { competenceFrom: filterCompetenceFrom } : {}),
+        ...(filterCompetenceTo ? { competenceTo: filterCompetenceTo } : {}),
+        ...(filterExcludeIntercompany && !isPersonal ? { excludeIntercompany: true } : {}),
+        ...(debouncedSearch ? { search: debouncedSearch } : {}),
       })
       setEntries(res.entries)
       setEntriesTotalPages(res.pagination.totalPages)
@@ -374,7 +468,24 @@ export default function FinancePanel({
     } catch (err) {
       handleLoadError(err, 'Não foi possível carregar os títulos financeiros.')
     }
-  }, [entriesPage, filterCategoryId, filterSearch, filterStatus, filterType, handleLoadError, token])
+  }, [
+    debouncedSearch,
+    entriesLimit,
+    entriesPage,
+    filterCategoryId,
+    filterClientId,
+    filterCompetenceFrom,
+    filterCompetenceTo,
+    filterCostCenterId,
+    filterDueFrom,
+    filterDueTo,
+    filterExcludeIntercompany,
+    filterStatus,
+    filterType,
+    handleLoadError,
+    isPersonal,
+    token,
+  ])
 
   useEffect(() => {
     let active = true
@@ -419,11 +530,18 @@ export default function FinancePanel({
     let active = true
     void listFinancialEntries(token, {
       page: entriesPage,
-      limit: 15,
+      limit: entriesLimit,
       ...(filterType ? { entryType: filterType } : {}),
       ...(filterStatus ? { status: filterStatus } : {}),
       ...(filterCategoryId ? { categoryId: filterCategoryId } : {}),
-      ...(filterSearch.trim() ? { search: filterSearch.trim() } : {}),
+      ...(filterCostCenterId ? { costCenterId: filterCostCenterId } : {}),
+      ...(filterClientId ? { clientId: filterClientId } : {}),
+      ...(filterDueFrom ? { dueFrom: filterDueFrom } : {}),
+      ...(filterDueTo ? { dueTo: filterDueTo } : {}),
+      ...(filterCompetenceFrom ? { competenceFrom: filterCompetenceFrom } : {}),
+      ...(filterCompetenceTo ? { competenceTo: filterCompetenceTo } : {}),
+      ...(filterExcludeIntercompany && !isPersonal ? { excludeIntercompany: true } : {}),
+      ...(debouncedSearch ? { search: debouncedSearch } : {}),
     })
       .then((res) => {
         if (!active) return
@@ -439,7 +557,24 @@ export default function FinancePanel({
     return () => {
       active = false
     }
-  }, [entriesPage, filterCategoryId, filterSearch, filterStatus, filterType, handleLoadError, token])
+  }, [
+    debouncedSearch,
+    entriesLimit,
+    entriesPage,
+    filterCategoryId,
+    filterClientId,
+    filterCompetenceFrom,
+    filterCompetenceTo,
+    filterCostCenterId,
+    filterDueFrom,
+    filterDueTo,
+    filterExcludeIntercompany,
+    filterStatus,
+    filterType,
+    handleLoadError,
+    isPersonal,
+    token,
+  ])
 
   async function refreshEntryDetail(entryId: string) {
     try {
@@ -910,12 +1045,317 @@ export default function FinancePanel({
     try {
       await downloadEntriesCsv(token, {
         ...(filterType ? { entryType: filterType } : {}),
+        ...(filterDueFrom ? { from: filterDueFrom } : {}),
+        ...(filterDueTo ? { to: filterDueTo } : {}),
       })
       setNotice('Exportação CSV sanitizada gerada com sucesso.')
     } catch (err) {
       handleApiError(err, 'Falha ao exportar relatório CSV.')
     }
   }
+
+  const datePresets = useMemo(() => getDatePresets(), [])
+
+  const displayedEntries = useMemo(() => {
+    const minCents = parseOptionalCents(filterMinAmount)
+    const maxCents = parseOptionalCents(filterMaxAmount)
+    const filtered = entries.filter((entry) => {
+      if (minCents !== null && entry.netAmountCents < minCents) return false
+      if (maxCents !== null && entry.netAmountCents > maxCents) return false
+      return true
+    })
+    if (filterSort === 'default') return filtered
+    const sorted = [...filtered]
+    sorted.sort((a, b) => {
+      if (filterSort === 'due_asc') return a.dueDate.localeCompare(b.dueDate)
+      if (filterSort === 'due_desc') return b.dueDate.localeCompare(a.dueDate)
+      if (filterSort === 'amount_desc') return b.netAmountCents - a.netAmountCents
+      if (filterSort === 'amount_asc') return a.netAmountCents - b.netAmountCents
+      return b.remainingAmountCents - a.remainingAmountCents
+    })
+    return sorted
+  }, [entries, filterMaxAmount, filterMinAmount, filterSort])
+
+  const displayedNetTotalCents = useMemo(
+    () => displayedEntries.reduce((acc, item) => acc + item.netAmountCents, 0),
+    [displayedEntries],
+  )
+  const displayedOpenTotalCents = useMemo(
+    () => displayedEntries.reduce((acc, item) => acc + item.remainingAmountCents, 0),
+    [displayedEntries],
+  )
+
+  const advancedFilterCount = useMemo(() => {
+    let count = 0
+    if (filterCostCenterId) count += 1
+    if (filterClientId) count += 1
+    if (filterCompetenceFrom || filterCompetenceTo) count += 1
+    if (filterMinAmount.trim() || filterMaxAmount.trim()) count += 1
+    if (filterExcludeIntercompany && !isPersonal) count += 1
+    return count
+  }, [
+    filterClientId,
+    filterCompetenceFrom,
+    filterCompetenceTo,
+    filterCostCenterId,
+    filterExcludeIntercompany,
+    filterMaxAmount,
+    filterMinAmount,
+    isPersonal,
+  ])
+
+  const activeFilterChips = useMemo(() => {
+    const chips: Array<{ key: string; label: string; onClear: () => void }> = []
+    if (filterType) {
+      chips.push({
+        key: 'type',
+        label: `Tipo: ${filterType === 'payable' ? 'A Pagar' : 'A Receber'}`,
+        onClear: () => {
+          setFilterType('')
+          setEntriesPage(1)
+        },
+      })
+    }
+    if (filterStatus) {
+      chips.push({
+        key: 'status',
+        label: `Situação: ${STATUS_LABELS[filterStatus]}`,
+        onClear: () => {
+          setFilterStatus('')
+          setEntriesPage(1)
+        },
+      })
+    }
+    if (filterCategoryId) {
+      const cat = categories.find((c) => c.id === filterCategoryId)
+      chips.push({
+        key: 'category',
+        label: `Categoria: ${cat ? `${cat.code} · ${cat.name}` : 'Selecionada'}`,
+        onClear: () => {
+          setFilterCategoryId('')
+          setEntriesPage(1)
+        },
+      })
+    }
+    if (filterCostCenterId) {
+      const cc = costCenters.find((c) => c.id === filterCostCenterId)
+      chips.push({
+        key: 'costCenter',
+        label: `Centro de Custo: ${cc ? `${cc.code} · ${cc.name}` : 'Selecionado'}`,
+        onClear: () => {
+          setFilterCostCenterId('')
+          setEntriesPage(1)
+        },
+      })
+    }
+    if (filterClientId) {
+      const cp = filterCounterparties.find((c) => c.id === filterClientId)
+      chips.push({
+        key: 'client',
+        label: `Cliente: ${cp?.tradeName || cp?.registeredCompanyName || 'Selecionado'}`,
+        onClear: () => {
+          setFilterClientId('')
+          setEntriesPage(1)
+        },
+      })
+    }
+    if (filterDueFrom || filterDueTo) {
+      const range =
+        filterDueFrom && filterDueTo
+          ? filterDueFrom === filterDueTo
+            ? formatDateBR(filterDueFrom)
+            : `${formatDateBR(filterDueFrom)} a ${formatDateBR(filterDueTo)}`
+          : filterDueFrom
+            ? `a partir de ${formatDateBR(filterDueFrom)}`
+            : `até ${formatDateBR(filterDueTo)}`
+      chips.push({
+        key: 'due',
+        label: `Vencimento: ${range}`,
+        onClear: () => {
+          setFilterDueFrom('')
+          setFilterDueTo('')
+          setEntriesPage(1)
+        },
+      })
+    }
+    if (filterCompetenceFrom || filterCompetenceTo) {
+      const range =
+        filterCompetenceFrom && filterCompetenceTo
+          ? `${formatDateBR(filterCompetenceFrom)} a ${formatDateBR(filterCompetenceTo)}`
+          : filterCompetenceFrom
+            ? `a partir de ${formatDateBR(filterCompetenceFrom)}`
+            : `até ${formatDateBR(filterCompetenceTo)}`
+      chips.push({
+        key: 'competence',
+        label: `Competência: ${range}`,
+        onClear: () => {
+          setFilterCompetenceFrom('')
+          setFilterCompetenceTo('')
+          setEntriesPage(1)
+        },
+      })
+    }
+    if (filterMinAmount.trim() || filterMaxAmount.trim()) {
+      const minLabel = filterMinAmount.trim() ? `R$ ${filterMinAmount.trim()}` : ''
+      const maxLabel = filterMaxAmount.trim() ? `R$ ${filterMaxAmount.trim()}` : ''
+      const rangeLabel =
+        minLabel && maxLabel
+          ? `${minLabel} – ${maxLabel}`
+          : minLabel
+            ? `≥ ${minLabel}`
+            : `≤ ${maxLabel}`
+      chips.push({
+        key: 'amount',
+        label: `Valor: ${rangeLabel}`,
+        onClear: () => {
+          setFilterMinAmount('')
+          setFilterMaxAmount('')
+        },
+      })
+    }
+    if (filterExcludeIntercompany && !isPersonal) {
+      chips.push({
+        key: 'intercompany',
+        label: 'Sem intercompany',
+        onClear: () => {
+          setFilterExcludeIntercompany(false)
+          setEntriesPage(1)
+        },
+      })
+    }
+    if (filterSearch.trim()) {
+      chips.push({
+        key: 'search',
+        label: `Busca: "${filterSearch.trim()}"`,
+        onClear: () => {
+          setFilterSearch('')
+          setDebouncedSearch('')
+          setEntriesPage(1)
+        },
+      })
+    }
+    if (filterSort !== 'default') {
+      chips.push({
+        key: 'sort',
+        label: `Ordem: ${ENTRY_SORT_LABELS[filterSort]}`,
+        onClear: () => setFilterSort('default'),
+      })
+    }
+    return chips
+  }, [
+    categories,
+    costCenters,
+    filterCategoryId,
+    filterClientId,
+    filterCompetenceFrom,
+    filterCompetenceTo,
+    filterCostCenterId,
+    filterCounterparties,
+    filterDueFrom,
+    filterDueTo,
+    filterExcludeIntercompany,
+    filterMaxAmount,
+    filterMinAmount,
+    filterSearch,
+    filterSort,
+    filterStatus,
+    filterType,
+    isPersonal,
+  ])
+
+  function clearAllEntryFilters() {
+    setFilterType('')
+    setFilterStatus('')
+    setFilterCategoryId('')
+    setFilterCostCenterId('')
+    setFilterClientId('')
+    setFilterDueFrom('')
+    setFilterDueTo('')
+    setFilterCompetenceFrom('')
+    setFilterCompetenceTo('')
+    setFilterExcludeIntercompany(false)
+    setFilterMinAmount('')
+    setFilterMaxAmount('')
+    setFilterSort('default')
+    setFilterSearch('')
+    setDebouncedSearch('')
+    setEntriesPage(1)
+  }
+
+  function applyQuickPreset(
+    preset:
+      | 'all'
+      | 'overdue'
+      | 'today'
+      | 'next7'
+      | 'thisMonth'
+      | 'lastMonth'
+      | 'payableOpen'
+      | 'receivableOpen',
+  ) {
+    setFilterType('')
+    setFilterStatus('')
+    setFilterDueFrom('')
+    setFilterDueTo('')
+    setEntriesPage(1)
+
+    if (preset === 'all') return
+    if (preset === 'overdue') {
+      setFilterStatus('overdue')
+      return
+    }
+    if (preset === 'today') {
+      setFilterDueFrom(datePresets.today)
+      setFilterDueTo(datePresets.today)
+      return
+    }
+    if (preset === 'next7') {
+      setFilterDueFrom(datePresets.today)
+      setFilterDueTo(datePresets.next7Days)
+      return
+    }
+    if (preset === 'thisMonth') {
+      setFilterDueFrom(datePresets.thisMonthFrom)
+      setFilterDueTo(datePresets.thisMonthTo)
+      return
+    }
+    if (preset === 'lastMonth') {
+      setFilterDueFrom(datePresets.lastMonthFrom)
+      setFilterDueTo(datePresets.lastMonthTo)
+      return
+    }
+    if (preset === 'payableOpen') {
+      setFilterType('payable')
+      setFilterStatus('pending')
+      return
+    }
+    if (preset === 'receivableOpen') {
+      setFilterType('receivable')
+      setFilterStatus('pending')
+    }
+  }
+
+  const isPresetAllActive =
+    !filterType &&
+    !filterStatus &&
+    !filterDueFrom &&
+    !filterDueTo &&
+    !filterCategoryId &&
+    !filterCostCenterId &&
+    !filterClientId &&
+    !filterCompetenceFrom &&
+    !filterCompetenceTo &&
+    !filterExcludeIntercompany &&
+    !filterMinAmount.trim() &&
+    !filterMaxAmount.trim() &&
+    !filterSearch.trim()
+  const isPresetOverdueActive = filterStatus === 'overdue' && !filterType && !filterDueFrom && !filterDueTo
+  const isPresetTodayActive = filterDueFrom === datePresets.today && filterDueTo === datePresets.today && !filterType && !filterStatus
+  const isPresetNext7Active = filterDueFrom === datePresets.today && filterDueTo === datePresets.next7Days && !filterType && !filterStatus
+  const isPresetThisMonthActive = filterDueFrom === datePresets.thisMonthFrom && filterDueTo === datePresets.thisMonthTo && !filterType && !filterStatus
+  const isPresetLastMonthActive = filterDueFrom === datePresets.lastMonthFrom && filterDueTo === datePresets.lastMonthTo && !filterType && !filterStatus
+  const isPresetPayableOpenActive = filterType === 'payable' && filterStatus === 'pending' && !filterDueFrom && !filterDueTo
+  const isPresetReceivableOpenActive = filterType === 'receivable' && filterStatus === 'pending' && !filterDueFrom && !filterDueTo
 
   return (
     <section className="fin-view" aria-label="Módulo Financeiro">
@@ -1124,7 +1564,78 @@ export default function FinancePanel({
             )}
           </div>
 
+          <div className="fin-quick-pills" role="group" aria-label="Atalhos rápidos de filtro">
+            <button
+              className={`fin-quick-pill ${isPresetAllActive ? 'is-active' : ''}`}
+              onClick={() => applyQuickPreset('all')}
+              type="button"
+            >
+              Todos
+            </button>
+            <button
+              className={`fin-quick-pill ${isPresetOverdueActive ? 'is-active' : ''}`}
+              onClick={() => applyQuickPreset('overdue')}
+              type="button"
+            >
+              Vencidos
+            </button>
+            <button
+              className={`fin-quick-pill ${isPresetTodayActive ? 'is-active' : ''}`}
+              onClick={() => applyQuickPreset('today')}
+              type="button"
+            >
+              Vence hoje
+            </button>
+            <button
+              className={`fin-quick-pill ${isPresetNext7Active ? 'is-active' : ''}`}
+              onClick={() => applyQuickPreset('next7')}
+              type="button"
+            >
+              Próx. 7 dias
+            </button>
+            <button
+              className={`fin-quick-pill ${isPresetThisMonthActive ? 'is-active' : ''}`}
+              onClick={() => applyQuickPreset('thisMonth')}
+              type="button"
+            >
+              Este mês
+            </button>
+            <button
+              className={`fin-quick-pill ${isPresetLastMonthActive ? 'is-active' : ''}`}
+              onClick={() => applyQuickPreset('lastMonth')}
+              type="button"
+            >
+              Mês anterior
+            </button>
+            <button
+              className={`fin-quick-pill ${isPresetPayableOpenActive ? 'is-active' : ''}`}
+              onClick={() => applyQuickPreset('payableOpen')}
+              type="button"
+            >
+              A Pagar em aberto
+            </button>
+            <button
+              className={`fin-quick-pill ${isPresetReceivableOpenActive ? 'is-active' : ''}`}
+              onClick={() => applyQuickPreset('receivableOpen')}
+              type="button"
+            >
+              A Receber em aberto
+            </button>
+          </div>
+
           <div className="fin-form-grid">
+            <label>
+              Buscar descrição / documento / cliente
+              <input
+                onChange={(e) => {
+                  setFilterSearch(e.target.value)
+                  setEntriesPage(1)
+                }}
+                placeholder="Ex.: Mensalidade, NF 102, ST1..."
+                type="search"
+                value={filterSearch}
+              />
+            </label>
             <label>
               Tipo
               <select
@@ -1169,18 +1680,195 @@ export default function FinancePanel({
                 ))}
               </select>
             </label>
+          </div>
+
+          <div className="fin-filter-bar-row">
             <label>
-              Buscar descrição / documento
+              Vencimento de
               <input
                 onChange={(e) => {
-                  setFilterSearch(e.target.value)
+                  setFilterDueFrom(e.target.value)
                   setEntriesPage(1)
                 }}
-                placeholder="Ex.: Mensalidade, NF 102..."
-                type="search"
-                value={filterSearch}
+                type="date"
+                value={filterDueFrom}
               />
             </label>
+            <label>
+              Vencimento até
+              <input
+                onChange={(e) => {
+                  setFilterDueTo(e.target.value)
+                  setEntriesPage(1)
+                }}
+                type="date"
+                value={filterDueTo}
+              />
+            </label>
+            <label>
+              Ordenar por
+              <select
+                onChange={(e) => setFilterSort(e.target.value as EntrySortOption)}
+                value={filterSort}
+              >
+                {Object.entries(ENTRY_SORT_LABELS).map(([key, label]) => (
+                  <option key={key} value={key}>{label}</option>
+                ))}
+              </select>
+            </label>
+            <div className="fin-filter-bar-actions">
+              <button
+                aria-expanded={showAdvancedFilters}
+                className={`fin-btn ${showAdvancedFilters || advancedFilterCount > 0 ? 'is-active-filter' : ''}`}
+                onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                type="button"
+              >
+                {showAdvancedFilters ? 'Ocultar avançados' : 'Filtros avançados'}
+                {advancedFilterCount > 0 && (
+                  <span className="fin-filter-count-badge">{advancedFilterCount}</span>
+                )}
+              </button>
+              {activeFilterChips.length > 0 && (
+                <button
+                  className="fin-clear-btn"
+                  onClick={clearAllEntryFilters}
+                  type="button"
+                >
+                  Limpar filtros
+                </button>
+              )}
+            </div>
+          </div>
+
+          {showAdvancedFilters && (
+            <div className="fin-advanced-filters">
+              <div className="fin-form-grid" style={{ marginTop: 0 }}>
+                <label>
+                  Centro de Custo
+                  <select
+                    onChange={(e) => {
+                      setFilterCostCenterId(e.target.value)
+                      setEntriesPage(1)
+                    }}
+                    value={filterCostCenterId}
+                  >
+                    <option value="">Todos</option>
+                    {costCenters.map((cc) => (
+                      <option key={cc.id} value={cc.id}>{cc.code} · {cc.name}</option>
+                    ))}
+                  </select>
+                </label>
+                {!isPersonal && (
+                  <label>
+                    Cliente / Fornecedor
+                    <select
+                      onChange={(e) => {
+                        setFilterClientId(e.target.value)
+                        setEntriesPage(1)
+                      }}
+                      value={filterClientId}
+                    >
+                      <option value="">Todos</option>
+                      {filterCounterparties.map((cp) => (
+                        <option key={cp.id} value={cp.id}>
+                          {cp.tradeName || cp.registeredCompanyName}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label>
+                  Competência de
+                  <input
+                    onChange={(e) => {
+                      setFilterCompetenceFrom(e.target.value)
+                      setEntriesPage(1)
+                    }}
+                    type="date"
+                    value={filterCompetenceFrom}
+                  />
+                </label>
+                <label>
+                  Competência até
+                  <input
+                    onChange={(e) => {
+                      setFilterCompetenceTo(e.target.value)
+                      setEntriesPage(1)
+                    }}
+                    type="date"
+                    value={filterCompetenceTo}
+                  />
+                </label>
+                <label>
+                  Valor líquido mín. (R$)
+                  <input
+                    inputMode="decimal"
+                    onChange={(e) => setFilterMinAmount(e.target.value)}
+                    placeholder="Ex.: 100,00"
+                    type="text"
+                    value={filterMinAmount}
+                  />
+                </label>
+                <label>
+                  Valor líquido máx. (R$)
+                  <input
+                    inputMode="decimal"
+                    onChange={(e) => setFilterMaxAmount(e.target.value)}
+                    placeholder="Ex.: 5000,00"
+                    type="text"
+                    value={filterMaxAmount}
+                  />
+                </label>
+              </div>
+              {!isPersonal && (
+                <label className="fin-checkbox-inline">
+                  <input
+                    checked={filterExcludeIntercompany}
+                    onChange={(e) => {
+                      setFilterExcludeIntercompany(e.target.checked)
+                      setEntriesPage(1)
+                    }}
+                    type="checkbox"
+                  />
+                  <span>Ocultar lançamentos intercompany (transferências entre Matriz e Filiais)</span>
+                </label>
+              )}
+            </div>
+          )}
+
+          {activeFilterChips.length > 0 && (
+            <div className="fin-active-chips" aria-label="Filtros ativos">
+              <span>Filtros ativos:</span>
+              {activeFilterChips.map((chip) => (
+                <span className="fin-chip" key={chip.key}>
+                  {chip.label}
+                  <button
+                    aria-label={`Remover filtro ${chip.label}`}
+                    onClick={chip.onClear}
+                    type="button"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          <div className="fin-results-summary" aria-live="polite">
+            <div className="fin-summary-pill">
+              <span>Exibindo</span>
+              <strong>
+                {displayedEntries.length} de {entriesTotal} título(s)
+              </strong>
+            </div>
+            <div className="fin-summary-pill">
+              <span>Total Líquido (listados)</span>
+              <strong>{formatCentsBRL(displayedNetTotalCents)}</strong>
+            </div>
+            <div className="fin-summary-pill">
+              <span>Em Aberto (listados)</span>
+              <strong>{formatCentsBRL(displayedOpenTotalCents)}</strong>
+            </div>
           </div>
 
           <div className="fin-table-wrap">
@@ -1196,16 +1884,18 @@ export default function FinancePanel({
                 </tr>
               </thead>
               <tbody>
-                {entries.length === 0 ? (
+                {displayedEntries.length === 0 ? (
                   <tr>
                     <td colSpan={6} style={{ textAlign: 'center', color: 'var(--muted)' }}>
                       {loadErrorMessage
                         ? 'Não foi possível carregar os títulos devido a uma falha na API.'
-                        : 'Nenhum título financeiro encontrado.'}
+                        : activeFilterChips.length > 0
+                          ? 'Nenhum título encontrado para os filtros aplicados.'
+                          : 'Nenhum título financeiro encontrado.'}
                     </td>
                   </tr>
                 ) : (
-                  entries.map((entry) => {
+                  displayedEntries.map((entry) => {
                     const isExpanded = expandedEntryId === entry.id
                     const settlements = entrySettlements[entry.id] ?? []
                     const reversedIds = new Set(
@@ -1365,10 +2055,27 @@ export default function FinancePanel({
             </table>
           </div>
 
-          <div className="fin-actions-row" style={{ justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-              Página {entriesPage} de {entriesTotalPages} ({entriesTotal} título(s))
-            </span>
+          <div className="fin-pagination-bar">
+            <div className="fin-pagination-summary">
+              <span>
+                Página {entriesPage} de {entriesTotalPages} ({entriesTotal} título(s))
+              </span>
+              <label className="fin-page-size-label">
+                Por página
+                <select
+                  onChange={(e) => {
+                    setEntriesLimit(Number(e.target.value) as 15 | 25 | 50 | 100)
+                    setEntriesPage(1)
+                  }}
+                  value={entriesLimit}
+                >
+                  <option value={15}>15</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </select>
+              </label>
+            </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <button
                 className="fin-btn"

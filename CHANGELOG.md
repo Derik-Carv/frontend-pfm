@@ -2,6 +2,14 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.18.0] - 2026-12-08
+
+- **Filtros avançados em *Contas a Pagar / Receber* (`src/FinancePanel.tsx`, `src/FinancePanel.css`, `src/services/finance.ts`):**
+  - Adicionados atalhos rápidos (`Todos`, `Vencidos`, `Vence hoje`, `Próx. 7 dias`, `Este mês`, `Mês anterior`, `A Pagar em aberto`, `A Receber em aberto`) com cálculo local de datas.
+  - Adicionados busca em tempo real com debounce (`250ms`), período de vencimento (`Vencimento de`/`até`), ordenação (`Ordenar por`) e seletor de tamanho de página (`Por página`: `15`, `25`, `50`, `100`).
+  - Adicionado painel expansível **Filtros avançados** com contador de filtros ativos (`Centro de Custo`, `Cliente / Fornecedor`, `Competência de`/`até`, faixa de `Valor líquido mín./máx.` e checkbox `Ocultar lançamentos intercompany`).
+  - Adicionados chips de filtros ativos com remoção individual (`×`), botão `Limpar filtros`, faixa de resumo dinâmico (`Exibindo`, `Total Líquido`, `Em Aberto`), repasse do período de vencimento para `Exportar CSV` e layout responsivo validado em desktop e mobile (`390x844` e `360x740`).
+
 ## [0.17.0] - 2026-12-06
 
 - **Configuração de Contato & PIX em *Minha Empresa* (`src/CompanyManagementPanel.tsx`, `src/CompanyManagementPanel.css`, `src/services/companies.ts`):**

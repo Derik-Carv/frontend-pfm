@@ -348,8 +348,13 @@ export function listFinancialEntries(
     entryType?: EntryType
     status?: EntryStatus
     categoryId?: string
+    costCenterId?: string
+    clientId?: string
     dueFrom?: string
     dueTo?: string
+    competenceFrom?: string
+    competenceTo?: string
+    excludeIntercompany?: boolean
     search?: string
   },
 ) {
@@ -359,8 +364,13 @@ export function listFinancialEntries(
   if (params.entryType) qs.set('entryType', params.entryType)
   if (params.status) qs.set('status', params.status)
   if (params.categoryId) qs.set('categoryId', params.categoryId)
+  if (params.costCenterId) qs.set('costCenterId', params.costCenterId)
+  if (params.clientId) qs.set('clientId', params.clientId)
   if (params.dueFrom) qs.set('dueFrom', params.dueFrom)
   if (params.dueTo) qs.set('dueTo', params.dueTo)
+  if (params.competenceFrom) qs.set('competenceFrom', params.competenceFrom)
+  if (params.competenceTo) qs.set('competenceTo', params.competenceTo)
+  if (params.excludeIntercompany) qs.set('excludeIntercompany', 'true')
   if (params.search) qs.set('search', params.search)
 
   return apiRequest<{
