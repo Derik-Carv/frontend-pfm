@@ -1,17 +1,27 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { apiRequest } from './services/api'
-import AdminPanel from './AdminPanel'
-import ManagementPanel from './Management'
-import NfPanel from './NfPanel'
-import FinancePanel from './FinancePanel'
-import { CompanySelector } from './CompanySelector'
-import { CompanyManagementPanel } from './CompanyManagementPanel'
-import { PrivacyPanel } from './PrivacyPanel'
-import { LegalDocumentsModal, type LegalDocKind } from './LegalDocumentsModal'
+import type { LegalDocKind } from './LegalDocumentsModal'
 import { getPublicLegalMetadata } from './services/privacy'
-import { notifyError } from './services/toast'
+import { clearToasts, notifyError } from './services/toast'
 import { APP_VERSION_LABEL } from './version'
 import './Dashboard.css'
+
+const AdminPanel = lazy(() => import('./AdminPanel'))
+const ManagementPanel = lazy(() => import('./Management'))
+const NfPanel = lazy(() => import('./NfPanel'))
+const FinancePanel = lazy(() => import('./FinancePanel'))
+const CompanySelector = lazy(() =>
+  import('./CompanySelector').then((module) => ({ default: module.CompanySelector })),
+)
+const CompanyManagementPanel = lazy(() =>
+  import('./CompanyManagementPanel').then((module) => ({ default: module.CompanyManagementPanel })),
+)
+const PrivacyPanel = lazy(() =>
+  import('./PrivacyPanel').then((module) => ({ default: module.PrivacyPanel })),
+)
+const LegalDocumentsModal = lazy(() =>
+  import('./LegalDocumentsModal').then((module) => ({ default: module.LegalDocumentsModal })),
+)
 
 type Role = 'administrator' | 'company_admin' | 'manager' | 'finance' | 'observer' | 'colaborator' | string
 type FinderType = 'id' | 'client' | 'price' | 'initialdate' | 'finishdate'
@@ -66,11 +76,13 @@ const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: '
 
 function tokenRole(token: string): Role {
   try {
-    const encodedPayload = token.split('.')[1]
-    if (!encodedPayload) return ''
-    const normalized = encodedPayload.replace(/-/g, '+').replace(/_/g, '/')
+    const parts = token.split('.')
+    if (parts.length !== 3 || !parts[1]) return ''
+    const normalized = parts[1].replace(/-/g, '+').replace(/_/g, '/')
     const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4)
-    const payload = JSON.parse(atob(padded))
+    const binary = atob(padded)
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
+    const payload = JSON.parse(new TextDecoder().decode(bytes))
     return typeof payload.role === 'string' ? payload.role : ''
   } catch {
     return ''
@@ -88,9 +100,11 @@ function formatPrice(price: string | number) {
 
 function formatDate(value?: string | Date | null) {
   if (!value) return 'Em aberto'
-  const date = value instanceof Date
-    ? value
-    : new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value)
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? String(value) : new Intl.DateTimeFormat('pt-BR').format(value)
+  }
+  const isoDayMatch = value.match(/^(\d{4}-\d{2}-\d{2})/)
+  const date = new Date(isoDayMatch ? `${isoDayMatch[1]}T12:00:00` : value)
   return Number.isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat('pt-BR').format(date)
 }
 
@@ -212,6 +226,8 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
   const [overviewLoadingState, setOverviewLoadingState] = useState(!isPlatformAdmin)
   const [isLoading, setIsLoading] = useState(!isPlatformAdmin)
   const [refreshing, setRefreshing] = useState(0)
+  const [tenantVersion, setTenantVersion] = useState(0)
+  const detailRequestIdRef = useRef(0)
   const [search, setSearch] = useState('')
   const [pageSize, setPageSize] = useState(10)
   const [currentPage, setCurrentPage] = useState(1)
@@ -267,9 +283,30 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
   const canAccessCompanyManagement = !isPersonalAccount && isCompanyAdmin
   const canAccessAdmin = isPlatformAdmin
 
+  const handleTenantChanged = useCallback(() => {
+    detailRequestIdRef.current += 1
+    setTenantVersion((val) => val + 1)
+    setRefreshing((val) => val + 1)
+    clearToasts('error')
+    setOverview(null)
+    setDetail(null)
+    setDetailError('')
+    setDetailLoading(false)
+    setExpandedChart(null)
+    setCurrentPage(1)
+    setSelectedKpiFilter(null)
+    setFilterClient('')
+    setFilterMinPrice('')
+    setFilterMaxPrice('')
+    setFilterStartDate('')
+    setFilterEndDate('')
+    setCrossSelectedServiceId(null)
+    setSearch('')
+  }, [])
+
   useEffect(() => {
     let active = true
-    if (isPlatformAdmin || accountType !== 'business') {
+    if (isPlatformAdmin || accountType !== 'business' || activeArea !== 'overview') {
       return () => { active = false }
     }
 
@@ -288,6 +325,7 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
           return
         }
         const message = error instanceof Error ? error.message : 'Não foi possível carregar o painel analítico.'
+        setOverview(null)
         setLoadErrorMessage(message)
         setLoadError(message)
       } finally {
@@ -297,13 +335,13 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
 
     void loadDashboard()
     return () => { active = false }
-  }, [accountType, isPlatformAdmin, onLogout, refreshing, token])
+  }, [accountType, activeArea, isPlatformAdmin, onLogout, refreshing, token])
 
   useEffect(() => {
     let active = true
 
     async function loadServicesPage() {
-      if (isPlatformAdmin || accountType !== 'business') {
+      if (isPlatformAdmin || accountType !== 'business' || activeArea !== 'overview') {
         setIsLoading(false)
         return
       }
@@ -344,7 +382,7 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
 
     void loadServicesPage()
     return () => { active = false }
-  }, [accountType, collaboratorView, currentPage, isPlatformAdmin, onLogout, pageSize, refreshing, token])
+  }, [accountType, activeArea, collaboratorView, currentPage, isPlatformAdmin, onLogout, pageSize, refreshing, token])
 
   const overviewServices = useMemo(() => overview
     ? uniqueServices(overview.highValueServices, overview.recentServices, overview.oldestServices)
@@ -379,8 +417,9 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
       if (filterMaxPrice && price > Number(filterMaxPrice)) return false
 
       // 4. Date range
-      if (filterStartDate && service.initialDate < filterStartDate) return false
-      if (filterEndDate && service.initialDate > filterEndDate) return false
+      const serviceDay = service.initialDate.slice(0, 10)
+      if (filterStartDate && serviceDay < filterStartDate) return false
+      if (filterEndDate && serviceDay > filterEndDate) return false
 
       // 5. Cross-selected item from chart
       if (crossSelectedServiceId && service.id !== crossSelectedServiceId) return false
@@ -456,14 +495,20 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
   const pageServices = collaboratorView
     ? biFilteredServices.slice((activePage - 1) * pageSize, activePage * pageSize)
     : biFilteredServices
-  const firstVisibleItem = pageServices.length ? (activePage - 1) * pageSize + 1 : 0
+  const firstVisibleItem = pageServices.length
+    ? (hasActiveFilters && !collaboratorView ? 1 : (activePage - 1) * pageSize + 1)
+    : 0
   const lastVisibleItem = firstVisibleItem ? firstVisibleItem + pageServices.length - 1 : 0
 
   async function openDetails(type: FinderType, value: string, title: string) {
+    const requestId = ++detailRequestIdRef.current
     const localMatches = findMatches(sourceServices, type, value)
     setDetail({ title, type, value, services: localMatches })
     setDetailError('')
-    if (collaboratorView) return
+    if (collaboratorView) {
+      setDetailLoading(false)
+      return
+    }
 
     setDetailLoading(true)
     try {
@@ -471,17 +516,28 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
         `/home/services/index/${type}/${encodeURIComponent(value)}`,
         { headers: { Authorization: `Bearer ${token}` } },
       )
-      setDetail((current) => current
+      if (requestId !== detailRequestIdRef.current) return
+      setDetail((current) => current && current.type === type && current.value === value
         ? { ...current, services: uniqueServices(current.services, result.finder.list) }
         : current)
     } catch (error) {
+      if (requestId !== detailRequestIdRef.current) return
       if (error instanceof Error && 'status' in error && error.status === 401) {
         onLogout()
         return
       }
       setDetailError(error instanceof Error ? error.message : 'Não foi possível consultar os registros.')
     } finally {
-      setDetailLoading(false)
+      if (requestId === detailRequestIdRef.current) {
+        setDetailLoading(false)
+      }
+    }
+  }
+
+  function handleCardKeyDown(event: KeyboardEvent<HTMLDivElement>, action: () => void) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      action()
     }
   }
 
@@ -514,15 +570,20 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
           ) : isPersonalAccount ? (
             <>
               {canAccessFinance && <button aria-current={activeArea === 'finance' ? 'page' : undefined} onClick={() => setActiveArea('finance')} type="button">Financeiro</button>}
-              <button aria-current={activeArea === 'services' ? 'page' : undefined} onClick={() => setActiveArea('services')} type="button">Serviços</button>
-              <button aria-current={activeArea === 'clients' ? 'page' : undefined} onClick={() => setActiveArea('clients')} type="button">Clientes</button>
+              {role !== 'observer' && <button aria-current={activeArea === 'services' ? 'page' : undefined} onClick={() => setActiveArea('services')} type="button">Serviços</button>}
+              {role !== 'observer' && <button aria-current={activeArea === 'clients' ? 'page' : undefined} onClick={() => setActiveArea('clients')} type="button">Clientes</button>}
+              <button aria-current={activeArea === 'privacy' ? 'page' : undefined} onClick={() => setActiveArea('privacy')} type="button">Privacidade (LGPD)</button>
+            </>
+          ) : accountType === null ? (
+            <>
+              <button aria-current={activeArea === 'overview' ? 'page' : undefined} onClick={() => setActiveArea('overview')} type="button">Dashboard (BI)</button>
               <button aria-current={activeArea === 'privacy' ? 'page' : undefined} onClick={() => setActiveArea('privacy')} type="button">Privacidade (LGPD)</button>
             </>
           ) : (
             <>
               <button aria-current={activeArea === 'overview' ? 'page' : undefined} onClick={() => setActiveArea('overview')} type="button">Dashboard (BI)</button>
-              <button aria-current={activeArea === 'services' ? 'page' : undefined} onClick={() => setActiveArea('services')} type="button">Serviços</button>
-              <button aria-current={activeArea === 'clients' ? 'page' : undefined} onClick={() => setActiveArea('clients')} type="button">Clientes</button>
+              {role !== 'observer' && <button aria-current={activeArea === 'services' ? 'page' : undefined} onClick={() => setActiveArea('services')} type="button">Serviços</button>}
+              {role !== 'observer' && <button aria-current={activeArea === 'clients' ? 'page' : undefined} onClick={() => setActiveArea('clients')} type="button">Clientes</button>}
               {canAccessNf && <button aria-current={activeArea === 'nf' ? 'page' : undefined} onClick={() => setActiveArea('nf')} type="button">Notas fiscais</button>}
               {canAccessFinance && <button aria-current={activeArea === 'finance' ? 'page' : undefined} onClick={() => setActiveArea('finance')} type="button">Financeiro</button>}
               {canAccessCompanyManagement && <button aria-current={activeArea === 'company' ? 'page' : undefined} onClick={() => setActiveArea('company')} type="button">Minha Empresa</button>}
@@ -532,16 +593,18 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
         </nav>
         <div className="dashboard-tools">
           {!isPlatformAdmin && (
-            <CompanySelector
-              onAccountTypeChange={setAccountType}
-              onAllowManualCodesChange={setAllowManualFinanceCodes}
-              onLogout={onLogout}
-              onOpenWorkspacePicker={onOpenWorkspacePicker}
-              onTenantChanged={() => setRefreshing((val) => val + 1)}
-              refreshKey={refreshing}
-              role={baseRole}
-              token={token}
-            />
+            <Suspense fallback={null}>
+              <CompanySelector
+                onAccountTypeChange={setAccountType}
+                onAllowManualCodesChange={setAllowManualFinanceCodes}
+                onLogout={onLogout}
+                onOpenWorkspacePicker={onOpenWorkspacePicker}
+                onTenantChanged={handleTenantChanged}
+                refreshKey={refreshing}
+                role={baseRole}
+                token={token}
+              />
+            </Suspense>
           )}
           <div className="dashboard-theme-control" role="group" aria-label="Tema da tela">
             <button aria-pressed={theme === 'light'} onClick={() => onThemeChange('light')} type="button">Claro</button>
@@ -652,43 +715,43 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
               {selectedKpiFilter && (
                 <span className="bi-badge">
                   Status: {selectedKpiFilter === 'finished' ? 'Finalizados' : 'Em aberto'}
-                  <button onClick={() => setSelectedKpiFilter(null)}>×</button>
+                  <button onClick={() => { setSelectedKpiFilter(null); setCurrentPage(1) }} type="button">×</button>
                 </span>
               )}
               {filterClient && (
                 <span className="bi-badge">
                   Cliente: {availableClients.find((c) => c.id === filterClient)?.name || filterClient}
-                  <button onClick={() => setFilterClient('')}>×</button>
+                  <button onClick={() => { setFilterClient(''); setCurrentPage(1) }} type="button">×</button>
                 </span>
               )}
               {filterMinPrice && (
                 <span className="bi-badge">
                   Min: R$ {filterMinPrice}
-                  <button onClick={() => setFilterMinPrice('')}>×</button>
+                  <button onClick={() => { setFilterMinPrice(''); setCurrentPage(1) }} type="button">×</button>
                 </span>
               )}
               {filterMaxPrice && (
                 <span className="bi-badge">
                   Max: R$ {filterMaxPrice}
-                  <button onClick={() => setFilterMaxPrice('')}>×</button>
+                  <button onClick={() => { setFilterMaxPrice(''); setCurrentPage(1) }} type="button">×</button>
                 </span>
               )}
               {filterStartDate && (
                 <span className="bi-badge">
                   Início ≥ {formatDate(filterStartDate)}
-                  <button onClick={() => setFilterStartDate('')}>×</button>
+                  <button onClick={() => { setFilterStartDate(''); setCurrentPage(1) }} type="button">×</button>
                 </span>
               )}
               {filterEndDate && (
                 <span className="bi-badge">
                   Início ≤ {formatDate(filterEndDate)}
-                  <button onClick={() => setFilterEndDate('')}>×</button>
+                  <button onClick={() => { setFilterEndDate(''); setCurrentPage(1) }} type="button">×</button>
                 </span>
               )}
               {crossSelectedServiceId && (
                 <span className="bi-badge">
                   Serviço cruzado: {sourceServices.find((s) => s.id === crossSelectedServiceId)?.serviceName}
-                  <button onClick={() => setCrossSelectedServiceId(null)}>×</button>
+                  <button onClick={() => { setCrossSelectedServiceId(null); setCurrentPage(1) }} type="button">×</button>
                 </span>
               )}
             </div>
@@ -699,7 +762,8 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
         <section className="bi-kpi-grid" aria-label="Indicadores executivos">
           <div
             className={`bi-kpi-card ${selectedKpiFilter === 'all' ? 'is-active' : ''}`}
-            onClick={() => setSelectedKpiFilter((prev) => prev === 'all' ? null : 'all')}
+            onClick={() => { setSelectedKpiFilter((prev) => prev === 'all' ? null : 'all'); setCurrentPage(1) }}
+            onKeyDown={(event) => handleCardKeyDown(event, () => { setSelectedKpiFilter((prev) => prev === 'all' ? null : 'all'); setCurrentPage(1) })}
             role="button"
             tabIndex={0}
             title="Clique para alternar filtro geral"
@@ -714,10 +778,31 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
 
           <div
             className="bi-kpi-card"
-            onClick={() => void openDetails('price', '', 'Todos os Serviços')}
+            onClick={() => {
+              detailRequestIdRef.current += 1
+              setDetailLoading(false)
+              setDetailError('')
+              setDetail({
+                title: 'Serviços no escopo (Ticket Médio)',
+                type: 'price',
+                value: '',
+                services: biFilteredServices,
+              })
+            }}
+            onKeyDown={(event) => handleCardKeyDown(event, () => {
+              detailRequestIdRef.current += 1
+              setDetailLoading(false)
+              setDetailError('')
+              setDetail({
+                title: 'Serviços no escopo (Ticket Médio)',
+                type: 'price',
+                value: '',
+                services: biFilteredServices,
+              })
+            })}
             role="button"
             tabIndex={0}
-            title="Clique para detalhar a média dos serviços"
+            title="Clique para detalhar os serviços considerados no ticket médio"
           >
             <div className="bi-kpi-header">
               <span className="bi-kpi-title">Ticket Médio</span>
@@ -729,7 +814,8 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
 
           <div
             className={`bi-kpi-card ${selectedKpiFilter === 'finished' ? 'is-active' : ''}`}
-            onClick={() => setSelectedKpiFilter((prev) => prev === 'finished' ? null : 'finished')}
+            onClick={() => { setSelectedKpiFilter((prev) => prev === 'finished' ? null : 'finished'); setCurrentPage(1) }}
+            onKeyDown={(event) => handleCardKeyDown(event, () => { setSelectedKpiFilter((prev) => prev === 'finished' ? null : 'finished'); setCurrentPage(1) })}
             role="button"
             tabIndex={0}
             title="Clique para filtrar apenas serviços finalizados"
@@ -744,7 +830,8 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
 
           <div
             className={`bi-kpi-card ${selectedKpiFilter === 'pending' ? 'is-active' : ''}`}
-            onClick={() => setSelectedKpiFilter((prev) => prev === 'pending' ? null : 'pending')}
+            onClick={() => { setSelectedKpiFilter((prev) => prev === 'pending' ? null : 'pending'); setCurrentPage(1) }}
+            onKeyDown={(event) => handleCardKeyDown(event, () => { setSelectedKpiFilter((prev) => prev === 'pending' ? null : 'pending'); setCurrentPage(1) })}
             role="button"
             tabIndex={0}
             title="Clique para filtrar apenas serviços em andamento"
@@ -1122,41 +1209,46 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
             ) : !detailLoading && <p className="dashboard-detail-status">Nenhum serviço correspondente encontrado para este filtro.</p>}
           </section>
         )}
-        </> : activeArea === 'nf' ? (
-          <NfPanel key={`nf-${token}-${refreshing}`} onLogout={onLogout} role={role} token={token} />
-        ) : activeArea === 'finance' && canAccessFinance ? (
-          <FinancePanel
-            key={`finance-${token}-${refreshing}`}
-            accountType={accountType ?? 'business'}
-            allowManualFinanceCodes={allowManualFinanceCodes}
-            onAllowManualCodesChange={setAllowManualFinanceCodes}
-            onLogout={onLogout}
-            role={role}
-            token={token}
-          />
-        ) : activeArea === 'company' ? (
-          <CompanyManagementPanel
-            onCompanyChanged={() => setRefreshing((value) => value + 1)}
-            onLogout={onLogout}
-            token={token}
-          />
-        ) : activeArea === 'admin' && canAccessAdmin ? (
-          <AdminPanel onLogout={onLogout} token={token} />
-        ) : activeArea === 'privacy' ? (
-          <PrivacyPanel
-            onLogout={onLogout}
-            onOpenLegal={(doc) => setLegalModalDoc(doc)}
-            token={token}
-          />
-        ) : (
-          <ManagementPanel
-            key={`${activeArea}-${token}-${refreshing}`}
-            onDataChanged={() => setRefreshing((value) => value + 1)}
-            onLogout={onLogout}
-            role={role}
-            token={token}
-            view={activeArea === 'services' ? 'services' : 'clients'}
-          />
+        </> : (
+          <Suspense fallback={<div className="dashboard-card"><p className="dashboard-detail-status">Carregando módulo...</p></div>}>
+            {activeArea === 'nf' && canAccessNf ? (
+              <NfPanel key={`nf-${token}-${tenantVersion}`} onLogout={onLogout} role={role} token={token} />
+            ) : activeArea === 'finance' && canAccessFinance ? (
+              <FinancePanel
+                key={`finance-${token}-${tenantVersion}`}
+                accountType={accountType ?? 'business'}
+                allowManualFinanceCodes={allowManualFinanceCodes}
+                onAllowManualCodesChange={setAllowManualFinanceCodes}
+                onLogout={onLogout}
+                role={role}
+                token={token}
+              />
+            ) : activeArea === 'company' && canAccessCompanyManagement ? (
+              <CompanyManagementPanel
+                key={`company-${token}-${tenantVersion}`}
+                onCompanyChanged={() => setRefreshing((value) => value + 1)}
+                onLogout={onLogout}
+                token={token}
+              />
+            ) : activeArea === 'admin' && canAccessAdmin ? (
+              <AdminPanel onLogout={onLogout} token={token} />
+            ) : activeArea === 'privacy' ? (
+              <PrivacyPanel
+                onLogout={onLogout}
+                onOpenLegal={(doc) => setLegalModalDoc(doc)}
+                token={token}
+              />
+            ) : (
+              <ManagementPanel
+                key={`${activeArea}-${token}-${tenantVersion}`}
+                onDataChanged={() => setRefreshing((value) => value + 1)}
+                onLogout={onLogout}
+                role={role}
+                token={token}
+                view={activeArea === 'services' ? 'services' : 'clients'}
+              />
+            )}
+          </Suspense>
         )}
 
         <footer className="dashboard-footer">
@@ -1182,10 +1274,12 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
         </footer>
       </div>
       {legalModalDoc && (
-        <LegalDocumentsModal
-          initialDoc={legalModalDoc}
-          onClose={() => setLegalModalDoc(null)}
-        />
+        <Suspense fallback={null}>
+          <LegalDocumentsModal
+            initialDoc={legalModalDoc}
+            onClose={() => setLegalModalDoc(null)}
+          />
+        </Suspense>
       )}
     </main>
   )

@@ -28,7 +28,13 @@ function valueAfterLabel(text: string, label: string, pattern: RegExp) {
 }
 
 function normalizeMoney(value: string) {
-  const amount = Number(value.replace(/\./g, '').replace(',', '.'))
+  const cleaned = value.trim()
+  const normalized = cleaned.includes(',')
+    ? cleaned.replace(/\./g, '').replace(',', '.')
+    : /^\d{1,3}(?:\.\d{3})+$/.test(cleaned)
+      ? cleaned.replace(/\./g, '')
+      : cleaned
+  const amount = Number(normalized)
   return Number.isFinite(amount) ? String(amount) : ''
 }
 
@@ -55,6 +61,8 @@ export async function extractNfFields(file: File): Promise<NfPdfExtraction> {
   const loadingTask = pdfjs.getDocument({
     data: buffer,
     enableXfa: false,
+    disableFontFace: true,
+    useSystemFonts: false,
   })
   const pdf = await loadingTask.promise
   const pageTexts: string[] = []

@@ -260,6 +260,7 @@ export default function FinancePanel({
   const [aging, setAging] = useState<AgingReport | null>(null)
 
   // Entries list & filters
+  const entriesRequestIdRef = useRef(0)
   const [entries, setEntries] = useState<FinancialEntry[]>([])
   const [entriesPage, setEntriesPage] = useState(1)
   const [entriesLimit, setEntriesLimit] = useState<15 | 25 | 50 | 100>(15)
@@ -406,8 +407,9 @@ export default function FinancePanel({
       setCostCenters(ccRes.costCenters)
       setCashflow(cfRes)
       setAging(agingRes)
-      if (catRes.categories.length > 0) {
-        setEntryCategoryId((prev) => prev || catRes.categories[0].id)
+      const firstActiveCategory = catRes.categories.find((c) => c.active) ?? catRes.categories[0]
+      if (firstActiveCategory) {
+        setEntryCategoryId((prev) => prev || firstActiveCategory.id)
       }
       const firstActive = accRes.accounts.find((a) => a.active)
       if (firstActive) {
@@ -421,13 +423,16 @@ export default function FinancePanel({
   }, [cashflowFrom, cashflowTo, handleLoadError, token])
 
   useEffect(() => {
+    const next = filterSearch.trim()
+    if (next === debouncedSearch) return
     const timer = window.setTimeout(() => {
-      setDebouncedSearch(filterSearch.trim())
+      setDebouncedSearch(next)
+      setEntriesPage(1)
     }, 250)
     return () => {
       window.clearTimeout(timer)
     }
-  }, [filterSearch])
+  }, [debouncedSearch, filterSearch])
 
   useEffect(() => {
     if (subTab !== 'entries' || isPersonal) return
@@ -445,6 +450,7 @@ export default function FinancePanel({
   }, [isPersonal, subTab, token])
 
   const loadEntries = useCallback(async () => {
+    const requestId = ++entriesRequestIdRef.current
     setLoadErrorMessage('')
     try {
       const res = await listFinancialEntries(token, {
@@ -462,10 +468,16 @@ export default function FinancePanel({
         ...(filterExcludeIntercompany && !isPersonal ? { excludeIntercompany: true } : {}),
         ...(debouncedSearch ? { search: debouncedSearch } : {}),
       })
+      if (requestId !== entriesRequestIdRef.current) return
+      const nextTotalPages = Math.max(1, res.pagination.totalPages)
+      if (entriesPage > nextTotalPages) {
+        setEntriesPage(nextTotalPages)
+      }
       setEntries(res.entries)
       setEntriesTotalPages(res.pagination.totalPages)
       setEntriesTotal(res.pagination.total)
     } catch (err) {
+      if (requestId !== entriesRequestIdRef.current) return
       handleLoadError(err, 'Não foi possível carregar os títulos financeiros.')
     }
   }, [
@@ -504,8 +516,9 @@ export default function FinancePanel({
         setCostCenters(ccRes.costCenters)
         setCashflow(cfRes)
         setAging(agingRes)
-        if (catRes.categories.length > 0) {
-          setEntryCategoryId((prev) => prev || catRes.categories[0].id)
+        const firstActiveCategory = catRes.categories.find((c) => c.active) ?? catRes.categories[0]
+        if (firstActiveCategory) {
+          setEntryCategoryId((prev) => prev || firstActiveCategory.id)
         }
         const firstActive = accRes.accounts.find((a) => a.active)
         if (firstActive) {
@@ -528,6 +541,7 @@ export default function FinancePanel({
 
   useEffect(() => {
     let active = true
+    const requestId = ++entriesRequestIdRef.current
     void listFinancialEntries(token, {
       page: entriesPage,
       limit: entriesLimit,
@@ -544,14 +558,18 @@ export default function FinancePanel({
       ...(debouncedSearch ? { search: debouncedSearch } : {}),
     })
       .then((res) => {
-        if (!active) return
+        if (!active || requestId !== entriesRequestIdRef.current) return
+        const nextTotalPages = Math.max(1, res.pagination.totalPages)
+        if (entriesPage > nextTotalPages) {
+          setEntriesPage(nextTotalPages)
+        }
         setEntries(res.entries)
         setEntriesTotalPages(res.pagination.totalPages)
         setEntriesTotal(res.pagination.total)
         setLoadErrorMessage('')
       })
       .catch((err) => {
-        if (!active) return
+        if (!active || requestId !== entriesRequestIdRef.current) return
         handleLoadError(err, 'Não foi possível carregar os títulos financeiros.')
       })
     return () => {
@@ -596,13 +614,23 @@ export default function FinancePanel({
     void refreshEntryDetail(entry.id)
   }
 
+  function parseCurrencyOrWarn(raw: string, opts?: { allowNegative?: boolean }): number | null {
+    try {
+      return parseCurrencyInputToCents(raw, opts)
+    } catch (err) {
+      setWarningNotice(err instanceof Error ? err.message : 'Valor monetário inválido.')
+      return null
+    }
+  }
+
   async function handleCreateAccount(e: FormEvent) {
     e.preventDefault()
     setError('')
     setNotice('')
+    const initialCents = parseCurrencyOrWarn(accInitialBalance, { allowNegative: true })
+    if (initialCents === null) return
     setIsMutating(true)
     try {
-      const initialCents = parseCurrencyInputToCents(accInitialBalance, { allowNegative: true })
       const res = await createFinancialAccount(token, {
         name: accName.trim(),
         type: accType,
@@ -817,27 +845,31 @@ export default function FinancePanel({
     setError('')
     setNotice('')
     setWarningNotice('')
+    if (!isPersonal && !entryClientId) {
+      setWarningNotice('Selecione um cliente/fornecedor já cadastrado.')
+      return
+    }
+    const inputCents = parseCurrencyOrWarn(entryAmount)
+    if (inputCents === null) return
+    if (inputCents <= 0) {
+      setWarningNotice('O valor do título deve ser maior que zero.')
+      return
+    }
+    const installments = Number.parseInt(entryInstallments, 10) || 1
+    let parsedInstallmentDueDay: number | null = null
+    if (installments > 1) {
+      parsedInstallmentDueDay = Number.parseInt(entryInstallmentDueDay, 10)
+      if (
+        !Number.isInteger(parsedInstallmentDueDay) ||
+        parsedInstallmentDueDay < 1 ||
+        parsedInstallmentDueDay > 31
+      ) {
+        setWarningNotice('Informe o dia do mês de vencimento (1 a 31) para lançamentos parcelados.')
+        return
+      }
+    }
     setIsMutating(true)
     try {
-      if (!isPersonal && !entryClientId) {
-        throw new Error('Selecione um cliente/fornecedor já cadastrado.')
-      }
-      const inputCents = parseCurrencyInputToCents(entryAmount)
-      if (inputCents <= 0) {
-        throw new Error('O valor do título deve ser maior que zero.')
-      }
-      const installments = Number.parseInt(entryInstallments, 10) || 1
-      let parsedInstallmentDueDay: number | null = null
-      if (installments > 1) {
-        parsedInstallmentDueDay = Number.parseInt(entryInstallmentDueDay, 10)
-        if (
-          !Number.isInteger(parsedInstallmentDueDay) ||
-          parsedInstallmentDueDay < 1 ||
-          parsedInstallmentDueDay > 31
-        ) {
-          throw new Error('Informe o dia do mês de vencimento (1 a 31) para lançamentos parcelados.')
-        }
-      }
       const totalAmountCents =
         entryAmountMode === 'installment' && installments > 1
           ? inputCents * installments
@@ -958,14 +990,18 @@ export default function FinancePanel({
     if (!settlingEntry) return
     setError('')
     setNotice('')
+    const principalCents = parseCurrencyOrWarn(settlePrincipal)
+    if (principalCents === null) return
+    const interestCents = parseCurrencyOrWarn(settleInterest || '0')
+    if (interestCents === null) return
+    const fineCents = parseCurrencyOrWarn(settleFine || '0')
+    if (fineCents === null) return
+    const discountCents = parseCurrencyOrWarn(settleDiscount || '0')
+    if (discountCents === null) return
+    const gatewayFeeCents = parseCurrencyOrWarn(settleFee || '0')
+    if (gatewayFeeCents === null) return
     setIsMutating(true)
     try {
-      const principalCents = parseCurrencyInputToCents(settlePrincipal)
-      const interestCents = parseCurrencyInputToCents(settleInterest || '0')
-      const fineCents = parseCurrencyInputToCents(settleFine || '0')
-      const discountCents = parseCurrencyInputToCents(settleDiscount || '0')
-      const gatewayFeeCents = parseCurrencyInputToCents(settleFee || '0')
-
       const settlePayload = {
         accountId: settleAccountId,
         paymentMethod: settleMethod,
@@ -1629,7 +1665,6 @@ export default function FinancePanel({
               <input
                 onChange={(e) => {
                   setFilterSearch(e.target.value)
-                  setEntriesPage(1)
                 }}
                 placeholder="Ex.: Mensalidade, NF 102, ST1..."
                 type="search"

@@ -191,6 +191,8 @@
   border-radius: 999px;
   font-size: 10px;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .management-status.is-active {
   color: var(--success-text);
@@ -323,6 +325,13 @@
 }
 
 @media (max-width: 720px) {
+  .management-fields input,
+  .management-fields select,
+  .management-fields textarea,
+  .management-pagination-summary select,
+  .management-actions .dashboard-search input {
+    font-size: 16px;
+  }
   .management-heading { align-items: stretch; flex-direction: column; }
   .management-actions { align-items: stretch; flex-direction: column; }
   .management-actions .dashboard-search { width: 100%; }
@@ -341,14 +350,20 @@
   .management-details-container { padding: 14px; margin: 4px 6px 10px; }
   .management-details-actions { justify-content: flex-end; }
   .management-details-actions button { width: auto; max-width: 100%; }
+  .management-view .management-table-scroll .dashboard-table {
+    table-layout: auto;
+  }
   .management-view .management-table-scroll .dashboard-table thead th:last-child,
   .management-view .management-table-scroll .dashboard-table tbody tr:not(.management-details-row) td:last-child {
     display: none;
   }
   .management-view .management-table-scroll .dashboard-table thead th,
   .management-view .management-table-scroll .dashboard-table tbody tr:not(.management-details-row) td {
-    padding: 12px 10px;
-    overflow-wrap: anywhere;
+    padding: 12px 8px;
+    overflow-wrap: break-word;
+  }
+  .management-view .management-table-scroll .dashboard-table thead th {
+    white-space: nowrap;
   }
 }
 

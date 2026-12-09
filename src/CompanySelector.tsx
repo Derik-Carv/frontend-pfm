@@ -49,12 +49,15 @@ export function CompanySelector({
   onLogout,
 }: CompanySelectorProps) {
   const [data, setData] = useState<CompaniesMeResponse | null>(null)
+  const [loadError, setLoadError] = useState('')
+  const [retryCount, setRetryCount] = useState(0)
   const [isOpen, setIsOpen] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isPersonalModalOpen, setIsPersonalModalOpen] = useState(false)
   const [personalTradeName, setPersonalTradeName] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const branchCloseTimerRef = useRef<number | null>(null)
   const onTenantChangedRef = useRef(onTenantChanged)
   const onAccountTypeChangeRef = useRef(onAccountTypeChange)
   const onAllowManualCodesChangeRef = useRef(onAllowManualCodesChange)
@@ -85,6 +88,15 @@ export function CompanySelector({
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
+  // Limpar timer ao desmontar
+  useEffect(() => {
+    return () => {
+      if (branchCloseTimerRef.current !== null) {
+        window.clearTimeout(branchCloseTimerRef.current)
+      }
+    }
+  }, [])
+
   // Carregar empresas acessíveis
   useEffect(() => {
     let active = true
@@ -93,6 +105,7 @@ export function CompanySelector({
       try {
         const response = await getMyCompanies(token)
         if (!active) return
+        setLoadError('')
         setData(response)
 
         // Se ainda não houver empresa selecionada válida no localStorage, inicializa com a ativa do backend
@@ -110,9 +123,14 @@ export function CompanySelector({
           setTenantContext(activeCompany.id, 'single')
         }
       } catch (err) {
+        if (!active) return
         if (err instanceof Error && 'status' in err && err.status === 401) {
           onLogout()
+          return
         }
+        const message = err instanceof Error ? err.message : 'Não foi possível carregar suas unidades.'
+        setLoadError(message)
+        notifyError(message)
       }
     }
 
@@ -120,7 +138,7 @@ export function CompanySelector({
     return () => {
       active = false
     }
-  }, [token, onLogout, refreshKey])
+  }, [token, onLogout, refreshKey, retryCount])
 
   const businessMotherCompany = data?.companies.find((c) => !c.motherId && c.accountType !== 'personal')
   const motherCompany = businessMotherCompany || data?.companies[0]
@@ -130,14 +148,15 @@ export function CompanySelector({
   const hasBusinessBranches = Boolean(data?.companies.some((c) => c.accountType !== 'personal' && Boolean(c.motherId)))
   const isMotherUser =
     Boolean(businessMotherCompany) &&
-    (data?.isMother ?? true) &&
+    Boolean(data?.isMother) &&
+    role !== 'colaborator' &&
     !isPersonalAccount &&
     hasBusinessBranches
   const canCreateBranch = role === 'company_admin' && Boolean(businessMotherCompany) && !isPersonalAccount
 
   // Nome exibido no botão do seletor
-  let currentLabel = 'Carregando unidades...'
-  let currentIcon = '🏢'
+  let currentLabel = loadError && !data ? 'Falha ao carregar · Tentar novamente' : 'Carregando unidades...'
+  let currentIcon = loadError && !data ? '⚠' : '🏢'
 
   if (viewScope === 'consolidated' && !isPersonalAccount) {
     currentLabel = 'Todas as Unidades (Consolidado)'
@@ -215,9 +234,14 @@ export function CompanySelector({
       // Recarrega a lista de empresas
       const updated = await getMyCompanies(token)
       setData(updated)
-      setTimeout(() => {
+      onTenantChanged()
+      if (branchCloseTimerRef.current !== null) {
+        window.clearTimeout(branchCloseTimerRef.current)
+      }
+      branchCloseTimerRef.current = window.setTimeout(() => {
         setIsModalOpen(false)
         setModalSuccess('')
+        branchCloseTimerRef.current = null
       }, 1500)
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Erro ao cadastrar filial.')
@@ -231,10 +255,17 @@ export function CompanySelector({
       <button
         type="button"
         className="company-selector-btn"
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={() => {
+          if (loadError && !data) {
+            setLoadError('')
+            setRetryCount((v) => v + 1)
+            return
+          }
+          setIsOpen((prev) => !prev)
+        }}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
-        title="Alternar unidade ou filial"
+        title={loadError && !data ? 'Tentar carregar unidades novamente' : 'Alternar unidade ou filial'}
       >
         <span className="company-selector-icon">{currentIcon}</span>
         <span>{currentLabel}</span>
@@ -242,7 +273,13 @@ export function CompanySelector({
       </button>
 
       {isOpen && data && (
-        <div className="company-dropdown-menu" role="listbox">
+        <>
+          <div
+            aria-hidden="true"
+            className="company-dropdown-backdrop"
+            onClick={() => setIsOpen(false)}
+          />
+          <div className="company-dropdown-menu" role="listbox">
           <div className="company-dropdown-header">
             {isPersonalAccount ? 'Conta Pessoal' : 'Escopo de Operação'}
           </div>
@@ -304,6 +341,10 @@ export function CompanySelector({
                   setIsOpen(false)
                   setModalError('')
                   setModalSuccess('')
+                  if (branchCloseTimerRef.current !== null) {
+                    window.clearTimeout(branchCloseTimerRef.current)
+                    branchCloseTimerRef.current = null
+                  }
                   setIsModalOpen(true)
                 }}
               >
@@ -344,6 +385,7 @@ export function CompanySelector({
             </>
           )}
         </div>
+        </>
       )}
 
       {/* Modal de Criação de Conta Pessoal (CPF) */}

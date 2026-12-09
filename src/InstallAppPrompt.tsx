@@ -86,6 +86,8 @@ export function InstallAppPrompt() {
         setDismissed(true)
       }
       setDeferredPrompt(null)
+    } catch {
+      setDeferredPrompt(null)
     } finally {
       setIsPrompting(false)
     }

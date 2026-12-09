@@ -226,7 +226,7 @@ export function CompanyManagementPanel({
 
     try {
       if (editingUser) {
-        const passwordVal = String(formData.get('password') ?? '').trim()
+        const passwordVal = String(formData.get('password') ?? '')
         const emailVal = String(formData.get('email') ?? '').trim().toLowerCase()
         await updateCompanyUser(token, editingUser.id, {
           name: String(formData.get('name') ?? '').trim(),
@@ -234,7 +234,7 @@ export function CompanyManagementPanel({
           ...(emailVal ? { email: emailVal } : {}),
           roleName: userRoleInput,
           companyId: userCompanyInput || undefined,
-          ...(passwordVal ? { password: passwordVal } : {}),
+          ...(passwordVal.length > 0 ? { password: passwordVal } : {}),
         })
         setNotice(`Conta "${editingUser.username}" atualizada com sucesso.`)
       } else {
@@ -456,45 +456,52 @@ export function CompanyManagementPanel({
         </div>
       </header>
 
-      {motherCompany && (
-        <div className="company-mgmt-card company-mgmt-settings-bar">
-          <div>
-            <strong>Códigos Manuais (Financeiro &amp; Integração ERP)</strong>
-            <p className="company-mgmt-settings-hint">
-              Por padrão, centros de custo (ex.: CC-01) e categorias são numerados automaticamente. Habilite se quiser informar códigos próprios para manter controle com outro sistema.
-            </p>
+      {(activeCompany || motherCompany) && (() => {
+        const settingsCompany = activeCompany ?? motherCompany!
+        return (
+          <div className="company-mgmt-card company-mgmt-settings-bar">
+            <div>
+              <strong>Códigos Manuais (Financeiro &amp; Integração ERP)</strong>
+              <p className="company-mgmt-settings-hint">
+                Por padrão, centros de custo (ex.: CC-01) e categorias são numerados automaticamente. Habilite se quiser informar códigos próprios para manter controle com outro sistema.
+              </p>
+            </div>
+            <button
+              type="button"
+              className={settingsCompany.allowManualFinanceCodes ? 'management-primary' : 'management-secondary'}
+              disabled={isUpdatingSettings}
+              onClick={() => {
+                setIsUpdatingSettings(true)
+                setError('')
+                setNotice('')
+                const nextVal = !settingsCompany.allowManualFinanceCodes
+                void updateMyCompanySettings(token, { allowManualFinanceCodes: nextVal })
+                  .then((res) => {
+                    setActiveCompany(res.company)
+                    setAccessibleCompanies((prev) =>
+                      prev.map((c) => (c.id === res.company.id ? res.company : c)),
+                    )
+                    if (motherCompany?.id === res.company.id) {
+                      setMotherCompany(res.company)
+                    }
+                    setNotice(
+                      nextVal
+                        ? 'Códigos manuais habilitados no módulo Financeiro.'
+                        : 'Geração automática de códigos financeiros ativada.',
+                    )
+                    onCompanyChanged()
+                  })
+                  .catch((err) => {
+                    setError(err instanceof Error ? err.message : 'Não foi possível atualizar a preferência.')
+                  })
+                  .finally(() => setIsUpdatingSettings(false))
+              }}
+            >
+              {settingsCompany.allowManualFinanceCodes ? 'Códigos Manuais: Ativo ✓' : 'Habilitar Código Manual'}
+            </button>
           </div>
-          <button
-            type="button"
-            className={motherCompany.allowManualFinanceCodes ? 'management-primary' : 'management-secondary'}
-            disabled={isUpdatingSettings}
-            onClick={() => {
-              const targetCompany = accessibleCompanies.find((c) => !c.motherId) ?? motherCompany
-              if (!targetCompany) return
-              setIsUpdatingSettings(true)
-              setError('')
-              setNotice('')
-              const nextVal = !targetCompany.allowManualFinanceCodes
-              void updateMyCompanySettings(token, { allowManualFinanceCodes: nextVal })
-                .then((res) => {
-                  setMotherCompany(res.company)
-                  setNotice(
-                    nextVal
-                      ? 'Códigos manuais habilitados no módulo Financeiro.'
-                      : 'Geração automática de códigos financeiros ativada.',
-                  )
-                  onCompanyChanged()
-                })
-                .catch((err) => {
-                  setError(err instanceof Error ? err.message : 'Não foi possível atualizar a preferência.')
-                })
-                .finally(() => setIsUpdatingSettings(false))
-            }}
-          >
-            {motherCompany.allowManualFinanceCodes ? 'Códigos Manuais: Ativo ✓' : 'Habilitar Código Manual'}
-          </button>
-        </div>
-      )}
+        )
+      })()}
 
       {activeCompany && (
         <form
@@ -577,6 +584,7 @@ export function CompanyManagementPanel({
                     ? 'Chave PIX (Telefone com DDD)'
                     : 'Chave PIX Aleatória (UUID)'}
                 <input
+                  autoComplete="off"
                   type={pixKeyType === 'email' ? 'email' : 'text'}
                   required
                   maxLength={120}
@@ -1022,11 +1030,13 @@ export function CompanyManagementPanel({
               <label>
                 {editingUser ? 'Nova Senha (deixe em branco para manter)' : 'Senha Provisória *'}
                 <input
+                  autoComplete="new-password"
                   name="password"
                   type="password"
                   required={!editingUser}
-                  minLength={6}
-                  placeholder={editingUser ? 'Opcional' : 'Mínimo 6 caracteres'}
+                  minLength={8}
+                  maxLength={128}
+                  placeholder={editingUser ? 'Opcional (mín. 8 caracteres)' : 'Mínimo 8 caracteres'}
                 />
               </label>
 

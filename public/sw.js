@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pfm-shell-v0.18.0'
+const CACHE_NAME = 'pfm-shell-v0.19.2'
 const PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/favicon.svg',
@@ -53,7 +53,9 @@ self.addEventListener('fetch', (event) => {
       fetch(request)
         .then((response) => {
           const contentType = response.headers.get('content-type') || ''
-          if (response.ok && contentType.includes('text/html')) {
+          const cacheControl = (response.headers.get('cache-control') || '').toLowerCase()
+          const isPrivateOrNoStore = cacheControl.includes('no-store') || cacheControl.includes('private')
+          if (response.ok && response.type === 'basic' && contentType.includes('text/html') && !isPrivateOrNoStore) {
             const copy = response.clone()
             void caches.open(CACHE_NAME).then((cache) => cache.put('/', copy))
           }

@@ -23,8 +23,6 @@ export function ToastNotifications() {
     return subscribeToasts(setItems)
   }, [])
 
-  if (items.length === 0) return null
-
   return (
     <div
       aria-live="polite"

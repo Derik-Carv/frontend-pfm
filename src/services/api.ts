@@ -1,4 +1,5 @@
 export const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:3336').replace(/\/$/, '')
+export const UNAUTHORIZED_EVENT = 'pfm_unauthorized'
 
 // Chaves de persistência no localStorage para Multi-Tenant Hierárquico
 export const STORAGE_COMPANY_KEY = 'pfm_selected_company_id'
@@ -53,6 +54,19 @@ export class ApiRequestError extends Error {
 
 function cleanApiPath(path: string): string {
   return path.split('?')[0] || path
+}
+
+const CREDENTIAL_CHECK_ENDPOINTS = new Set([
+  '/account/password',
+  '/account/privacy/anonymize',
+  '/companies/me/smtp',
+])
+
+function emitUnauthorizedIfSessionExpired(path: string, status: number) {
+  if (status !== 401 || typeof window === 'undefined') return
+  const endpoint = cleanApiPath(path)
+  if (endpoint.startsWith('/public') || CREDENTIAL_CHECK_ENDPOINTS.has(endpoint)) return
+  window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT, { detail: { path: endpoint } }))
 }
 
 function buildHttpError(
@@ -176,7 +190,21 @@ export async function apiRequest<T>(
   const data: unknown = await response.json().catch(() => null)
 
   if (!response.ok) {
+    emitUnauthorizedIfSessionExpired(path, response.status)
     throw buildHttpError(response.status, data, path)
+  }
+
+  if (response.status !== 204 && data === null) {
+    const contentLength = response.headers.get('content-length')
+    if (contentLength !== '0') {
+      throw new ApiRequestError(
+        `Resposta inválida do servidor em ${endpoint}. Tente novamente.`,
+        response.status,
+        null,
+        'server',
+        endpoint,
+      )
+    }
   }
 
   return data as T
@@ -213,6 +241,7 @@ export async function apiFileRequest(path: string, token: string) {
     )
   }
   if (!response.ok) {
+    emitUnauthorizedIfSessionExpired(path, response.status)
     const data = await response.json().catch(() => null)
     throw buildHttpError(response.status, data, path)
   }

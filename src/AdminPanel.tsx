@@ -155,6 +155,10 @@ function initialForm(table: AdminTable, record?: Record<string, unknown>): Recor
     if (field.type === 'boolean') return [field.key, typeof value === 'boolean' ? value : true]
     if (value === null || value === undefined) return [field.key, '']
     const stringValue = String(value)
+    if (field.type === 'date') {
+      const isoDay = stringValue.match(/^(\d{4}-\d{2}-\d{2})/)
+      return [field.key, isoDay ? isoDay[1] : stringValue]
+    }
     if (field.key === 'cpf') return [field.key, formatCpfInitial(stringValue)]
     if (field.key === 'cnpj') return [field.key, formatCnpjInitial(stringValue)]
     return [field.key, stringValue]
@@ -398,7 +402,7 @@ function AdminPanel({ token, onLogout }: AdminPanelProps) {
                   }
                 : {}
               const common = { id: `admin-${field.key}`, name: field.key, onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => updateField(field.key, event.target.value), placeholder: field.placeholder, required: field.required && !(editor.id && field.key === 'password'), value: String(value ?? '') }
-              return <label className="admin-field" key={field.key}>{field.label}{field.required && !(editor.id && field.key === 'password') ? ' *' : ''}{field.type === 'textarea' ? <textarea {...common} rows={3} /> : <input {...common} {...documentInputProps} type={field.type ?? 'text'} />}{field.help && <small>{field.help}</small>}</label>
+              return <label className="admin-field" key={field.key}>{field.label}{field.required && !(editor.id && field.key === 'password') ? ' *' : ''}{field.type === 'textarea' ? <textarea {...common} rows={3} /> : <input {...common} {...documentInputProps} {...(field.type === 'password' ? { autoComplete: 'new-password' } : {})} type={field.type ?? 'text'} />}{field.help && <small>{field.help}</small>}</label>
             })}
           </div>
           <p className="management-hint">Campos com * são obrigatórios. IDs relacionados podem ser copiados da tabela correspondente.</p>

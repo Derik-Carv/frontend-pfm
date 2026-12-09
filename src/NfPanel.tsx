@@ -112,7 +112,38 @@ async function loadAllClients(headers: HeadersInit) {
   const rest = await Promise.all(Array.from({ length: first.pagination.totalPages - 1 }, (_, index) =>
     apiRequest<{ clients: Client[]; pagination: Pagination }>(`/clients?page=${index + 2}&limit=10`, { headers }),
   ))
-  return [...first.clients, ...rest.flatMap((page) => page.clients)]
+  const all = [...first.clients, ...rest.flatMap((page) => page.clients)]
+  return [...new Map(all.map((client) => [client.id, client])).values()]
+}
+
+const MAX_PDF_BYTES = 10 * 1024 * 1024
+
+function hasPdfMagicHeader(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 5 &&
+    bytes[0] === 0x25 && // %
+    bytes[1] === 0x50 && // P
+    bytes[2] === 0x44 && // D
+    bytes[3] === 0x46 && // F
+    bytes[4] === 0x2d // -
+  )
+}
+
+async function isValidPdfFile(file: File): Promise<boolean> {
+  if (file.size === 0 || file.size > MAX_PDF_BYTES) return false
+  const mime = file.type.toLowerCase()
+  const mimeAllowed =
+    mime === '' ||
+    mime === 'application/pdf' ||
+    mime === 'application/x-pdf' ||
+    file.name.toLowerCase().endsWith('.pdf')
+  if (!mimeAllowed) return false
+  try {
+    const header = new Uint8Array(await file.slice(0, 5).arrayBuffer())
+    return hasPdfMagicHeader(header)
+  } catch {
+    return false
+  }
 }
 
 const setError = (msg: string) => {
@@ -124,6 +155,7 @@ const setNotice = (msg: string) => {
 
 function NfPanel({ token, role, onLogout }: NfPanelProps) {
   const canCreate = role === 'administrator' || role === 'company_admin' || role === 'finance'
+  const canMutateNf = canCreate
   const headers = { Authorization: `Bearer ${token}` }
   const [notes, setNotes] = useState<FiscalNote[]>([])
   const [expandedNoteId, setExpandedNoteId] = useState<string | null>(null)
@@ -138,6 +170,8 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
   const [isSaving, setIsSaving] = useState(false)
   const [isLoadingClients, setIsLoadingClients] = useState(false)
   const [clients, setClients] = useState<Client[]>([])
+  const [formClients, setFormClients] = useState<Client[]>([])
+  const typeClientsRequestIdRef = useRef(0)
   const [types, setTypes] = useState<NfType[]>([])
   const [isLoadingTypes, setIsLoadingTypes] = useState(false)
   const [pdfFields, setPdfFields] = useState<ExtractedNfFields>(emptyNfFields)
@@ -159,8 +193,15 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
   const [isSendingEmail, setIsSendingEmail] = useState(false)
   const [previewNote, setPreviewNote] = useState<FiscalNote | null>(null)
   const [previewUrl, setPreviewUrl] = useState('')
+  const previewRequestIdRef = useRef(0)
   const [isPreviewLoading, setIsPreviewLoading] = useState(false)
   const [previewError, setPreviewError] = useState('')
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+    }
+  }, [previewUrl])
 
   useEffect(() => {
     let active = true
@@ -194,6 +235,12 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
   }, [onLogout, selectedClientId, token])
 
   useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+    }
+  }, [previewUrl])
+
+  useEffect(() => {
     let active = true
     const requestHeaders = { Authorization: `Bearer ${token}` }
 
@@ -209,6 +256,12 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
     void loadInitialClients()
     return () => { active = false }
   }, [token])
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+    }
+  }, [previewUrl])
 
   useEffect(() => {
     let active = true
@@ -263,9 +316,9 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
       setPdfParseState('idle')
       return
     }
-    if (file.type !== 'application/pdf' || file.size === 0) {
+    if (!(await isValidPdfFile(file))) {
       setPdfParseState('error')
-      setPdfParseMessage('Selecione um arquivo PDF válido e não vazio.')
+      setPdfParseMessage('Selecione um arquivo PDF válido (até 10 MB).')
       return
     }
 
@@ -290,25 +343,29 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
   }
 
   async function selectType(typeId: string) {
+    const reqId = ++typeClientsRequestIdRef.current
     setSelectedTypeId(typeId)
     setSelectedClientId('')
     setServices([])
     setServicesLoadError('')
-    setClients([])
+    setFormClients([])
     if (!typeId) return
 
     setIsLoadingClients(true)
     try {
       const allClients = await loadAllClients(headers)
+      if (reqId !== typeClientsRequestIdRef.current) return
+      setFormClients(allClients)
       setClients(allClients)
     } catch (loadError) {
+      if (reqId !== typeClientsRequestIdRef.current) return
       if (loadError instanceof Error && 'status' in loadError && loadError.status === 401) {
         onLogout()
         return
       }
       setError(`Não foi possível carregar os clientes: ${responseMessage(loadError)}`)
     } finally {
-      setIsLoadingClients(false)
+      if (reqId === typeClientsRequestIdRef.current) setIsLoadingClients(false)
     }
   }
 
@@ -369,8 +426,8 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
     setNotice('')
     const data = new FormData(event.currentTarget)
     const file = data.get('file')
-    if (!(file instanceof File) || file.size === 0 || file.type !== 'application/pdf') {
-      notifyWarning('Selecione um arquivo PDF válido e não vazio.')
+    if (!(file instanceof File) || !(await isValidPdfFile(file))) {
+      notifyWarning('Selecione um arquivo PDF válido (até 10 MB).')
       setIsSaving(false)
       return
     }
@@ -418,7 +475,11 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
   }
 
   async function replaceNfFile(note: FiscalNote, file: File | null) {
-    if (!file) return
+    if (!canMutateNf || !file) return
+    if (!(await isValidPdfFile(file))) {
+      notifyWarning('Selecione um arquivo PDF válido (até 10 MB).')
+      return
+    }
     const body = new FormData()
     body.append('file', file)
     try {
@@ -435,6 +496,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
   }
 
   async function activateNf(note: FiscalNote) {
+    if (!canMutateNf) return
     setError('')
     try {
       await apiRequest(`/notes/${encodeURIComponent(note.id)}/activate`, { method: 'PATCH', headers })
@@ -454,8 +516,8 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
       notifyWarning('Esta nota não possui um PDF disponível. Use "Anexar PDF" para enviar o arquivo.')
       return
     }
+    const requestId = download ? previewRequestIdRef.current : ++previewRequestIdRef.current
     if (!download) {
-      if (previewUrl) URL.revokeObjectURL(previewUrl)
       setPreviewUrl('')
       setPreviewError('')
       setPreviewNote(note)
@@ -467,20 +529,28 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
       if (!contentType.includes('application/pdf')) {
         throw new Error('O arquivo retornado não é um PDF válido.')
       }
-      const pdfBlob = new Blob([await response.arrayBuffer()], { type: 'application/pdf' })
+      const buffer = await response.arrayBuffer()
+      if (!hasPdfMagicHeader(new Uint8Array(buffer.slice(0, 5)))) {
+        throw new Error('O arquivo retornado não possui assinatura PDF válida.')
+      }
+      if (!download && requestId !== previewRequestIdRef.current) return
+      const pdfBlob = new Blob([buffer], { type: 'application/pdf' })
       const url = URL.createObjectURL(pdfBlob)
       if (download) {
+        const rawName = note.pathFile?.split('/').pop() || `nota-${note.numberNf || note.id}.pdf`
+        const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, '_')
         const anchor = document.createElement('a')
         anchor.href = url
-        anchor.download = note.pathFile?.split('/').pop() || `nota-${note.numberNf || note.id}.pdf`
+        anchor.download = safeName.toLowerCase().endsWith('.pdf') ? safeName : `${safeName}.pdf`
         document.body.appendChild(anchor)
         anchor.click()
         anchor.remove()
-        window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+        window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
       } else {
         setPreviewUrl(url)
       }
     } catch (fileError) {
+      if (!download && requestId !== previewRequestIdRef.current) return
       if (!download) {
         setPreviewError(responseMessage(fileError))
         setIsPreviewLoading(false)
@@ -491,12 +561,12 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
       }
       setError(responseMessage(fileError))
     } finally {
-      if (!download) setIsPreviewLoading(false)
+      if (!download && requestId === previewRequestIdRef.current) setIsPreviewLoading(false)
     }
   }
 
   function closeNfPreview() {
-    if (previewUrl) URL.revokeObjectURL(previewUrl)
+    previewRequestIdRef.current += 1
     setPreviewUrl('')
     setPreviewNote(null)
     setIsPreviewLoading(false)
@@ -504,6 +574,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
   }
 
   function openEmailModal(note: FiscalNote) {
+    if (!canMutateNf) return
     emailModalNoteIdRef.current = note.id
     setEmailModalNote(note)
     setEmailModalDestination('')
@@ -545,7 +616,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
 
   async function handleSendEmail(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!emailModalNote) return
+    if (!canMutateNf || !emailModalNote) return
 
     const email = emailModalDestination.trim()
     if (!email) {
@@ -586,7 +657,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
 
   async function submitDeactivation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!deactivatingNote) return
+    if (!canMutateNf || !deactivatingNote) return
     setIsSaving(true)
     setError('')
     const data = new FormData(event.currentTarget)
@@ -649,7 +720,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
             <label>Número da NF<input autoComplete="off" maxLength={50} name="numberNf" onChange={(event) => setPdfFields({ ...pdfFields, numberNf: event.target.value })} required value={pdfFields.numberNf} /></label>
             <label className="management-full-field">Chave de acesso<input autoComplete="off" inputMode="numeric" maxLength={50} name="acessKey" onChange={(event) => setPdfFields({ ...pdfFields, acessKey: event.target.value })} pattern="(\d{44}|\d{50})" required value={pdfFields.acessKey} /></label>
             <label>Tipo de NF<select disabled={isLoadingTypes || isLoadingClients || !types.length} name="typeId" onChange={(event) => { void selectType(event.target.value) }} required value={selectedTypeId}><option value="">{isLoadingTypes ? 'Carregando tipos...' : types.length ? 'Selecione um tipo' : 'Nenhum tipo ativo disponível'}</option>{types.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-            <label>Cliente relacionado<select disabled={!selectedTypeId || isLoadingClients || !clients.some((client) => client.active)} name="thirdPartyClientId" onChange={(event) => { setSelectedClientId(event.target.value); setServices([]); setServicesLoadError('') }} required value={selectedClientId}><option value="">{!selectedTypeId ? 'Selecione primeiro um tipo' : isLoadingClients ? 'Carregando clientes...' : clients.length ? 'Selecione um cliente' : 'Clientes indisponíveis'}</option>{clients.filter((client) => client.active).map((client) => <option key={client.id} value={client.id}>{client.tradeName}</option>)}</select></label>
+            <label>Cliente relacionado<select disabled={!selectedTypeId || isLoadingClients || !formClients.some((client) => client.active)} name="thirdPartyClientId" onChange={(event) => { setSelectedClientId(event.target.value); setServices([]); setServicesLoadError('') }} required value={selectedClientId}><option value="">{!selectedTypeId ? 'Selecione primeiro um tipo' : isLoadingClients ? 'Carregando clientes...' : formClients.length ? 'Selecione um cliente' : 'Clientes indisponíveis'}</option>{formClients.filter((client) => client.active).map((client) => <option key={client.id} value={client.id}>{client.tradeName}</option>)}</select></label>
             <label>Data de emissão<input name="emissionDate" onChange={(event) => setPdfFields({ ...pdfFields, emissionDate: event.target.value })} required type="date" value={pdfFields.emissionDate} /></label>
             <label>Valor total (R$)<input inputMode="decimal" min="0.01" name="totalValue" onChange={(event) => setPdfFields({ ...pdfFields, totalValue: event.target.value })} required step="0.01" type="number" value={pdfFields.totalValue} /></label>
             <label>Serviço prestado<select disabled={!selectedClientId || isLoadingServices || !services.length} key={selectedClientId} name="servicesId" required><option value="">{!selectedClientId ? 'Selecione primeiro um cliente' : isLoadingServices ? 'Carregando serviços...' : services.length ? 'Selecione um serviço' : 'Nenhum serviço ativo para este cliente'}</option>{services.map((service) => <option key={service.id} value={service.id}>{service.serviceName}</option>)}</select></label>
@@ -657,7 +728,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
           {pdfParseMessage && <p className={`nf-pdf-status is-${pdfParseState}`} role="status" aria-live="polite">{pdfParseMessage}</p>}
           {servicesLoadError && selectedClientId && <p className="nf-service-error" role="status">{servicesLoadError}</p>}
           <p className="management-hint">O PDF é lido localmente no navegador. Os campos preenchidos automaticamente continuam editáveis. O backend compara número, chave, data e valor com o PDF; envie um PDF digital com texto selecionável. A movimentação é opcional e não será enviada.</p>
-          <div className="management-form-actions"><button className="management-secondary" onClick={closeCreateForm} type="button">Cancelar</button><button className="management-primary" disabled={isSaving || pdfParseState === 'reading' || isLoadingClients || isLoadingTypes || isLoadingServices || !types.length || !clients.some((client) => client.active) || !services.length} type="submit">{pdfParseState === 'reading' ? 'Lendo PDF...' : isSaving ? 'Validando e enviando...' : 'Enviar nota fiscal'}</button></div>
+          <div className="management-form-actions"><button className="management-secondary" onClick={closeCreateForm} type="button">Cancelar</button><button className="management-primary" disabled={isSaving || pdfParseState === 'reading' || pdfParseState === 'error' || isLoadingClients || isLoadingTypes || isLoadingServices || !types.length || !formClients.some((client) => client.active) || !services.length} type="submit">{pdfParseState === 'reading' ? 'Lendo PDF...' : isSaving ? 'Validando e enviando...' : 'Enviar nota fiscal'}</button></div>
         </form>
       )}
 
@@ -765,7 +836,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
                           Baixar
                         </button>
                       )}
-                      {note.hasFile && (
+                      {canMutateNf && note.hasFile && (
                         <button className="nf-send-email-btn" disabled={sendingEmailNoteId === note.id} type="button" onClick={() => openEmailModal(note)} title="Enviar por e-mail">
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <rect width="20" height="16" x="2" y="4" rx="2" />
@@ -774,7 +845,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
                           {sendingEmailNoteId === note.id ? 'Enviando...' : 'Enviar por e-mail'}
                         </button>
                       )}
-                      {role !== 'observer' && (
+                      {canMutateNf && (
                         <label className="nf-file-repair" title="Substituir ou anexar novo PDF">
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
@@ -786,7 +857,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
                     </div>
                   </div>
                   {note.deactivationReason && <div className="nf-details-full"><span>Motivo da desativação</span><strong>{note.deactivationReason}</strong></div>}
-                  {role !== 'observer' && (note.active && !note.cancelDate || !note.active) && (
+                  {canMutateNf && (note.active && !note.cancelDate || !note.active) && (
                     <div className="nf-details-actions">
                       {note.active && !note.cancelDate ? <button className="nf-deactivate-button" onClick={() => { setError(''); setDeactivatingNote(note) }} type="button">Desativar nota</button> : !note.active ? <button className="nf-activate-button" onClick={() => void activateNf(note)} type="button">Reativar nota</button> : null}
                     </div>

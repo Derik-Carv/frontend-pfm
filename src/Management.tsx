@@ -59,6 +59,7 @@ const clientRoles = ['administrator', 'company_admin', 'manager', 'finance', 'co
 const clientCreateRoles = ['administrator', 'company_admin', 'manager', 'finance']
 const clientEditRoles = ['administrator', 'company_admin', 'manager', 'finance']
 const clientPageSizes = [5, 10]
+const servicePageSizes = [15, 25, 50, 100]
 
 async function fetchAllClients(headers: HeadersInit) {
   const firstPage = await apiRequest<{ clients: Client[]; pagination: ClientPagination }>(
@@ -75,7 +76,8 @@ async function fetchAllClients(headers: HeadersInit) {
       ),
     ),
   )
-  return [...firstPage.clients, ...remainingPages.flatMap((result) => result.clients)]
+  const all = [...firstPage.clients, ...remainingPages.flatMap((result) => result.clients)]
+  return [...new Map(all.map((client) => [client.id, client])).values()]
 }
 
 function dateInput(value?: string | null) {
@@ -106,6 +108,8 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
   const [clientPagination, setClientPagination] = useState<ClientPagination>({ page: 1, limit: 10, total: 0, totalPages: 0, hasMore: false })
   const [statuses, setStatuses] = useState<Status[]>([])
   const [search, setSearch] = useState('')
+  const [servicePage, setServicePage] = useState(1)
+  const [servicePageSize, setServicePageSize] = useState(25)
   const [clientPage, setClientPage] = useState(1)
   const [clientPageSize, setClientPageSize] = useState(10)
   const [isLoading, setIsLoading] = useState(true)
@@ -212,6 +216,13 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
     ].some((value) => value.toLocaleLowerCase('pt-BR').includes(query)))
   }, [clients, search])
 
+  const totalServicePages = Math.max(1, Math.ceil(filteredServices.length / servicePageSize))
+  const safeServicePage = Math.min(servicePage, totalServicePages)
+  const paginatedServices = useMemo(() => {
+    const start = (safeServicePage - 1) * servicePageSize
+    return filteredServices.slice(start, start + servicePageSize)
+  }, [filteredServices, safeServicePage, servicePageSize])
+
   function closeForms() {
     setServiceForm(null)
     setClientForm(null)
@@ -243,7 +254,7 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
     const formData = new FormData(event.currentTarget)
     const values = {
       serviceName: String(formData.get('serviceName') ?? '').trim(),
-      price: String(formData.get('price') ?? '').trim(),
+      price: String(formData.get('price') ?? '').trim().replace(',', '.'),
       initialDate: String(formData.get('initialDate') ?? ''),
       finishDate: String(formData.get('finishDate') ?? ''),
       clientId: String(formData.get('clientId') ?? ''),
@@ -378,7 +389,7 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
           <p>{view === 'services' ? 'Consulte, cadastre e atualize os serviços autorizados.' : 'Consulte e cadastre clientes.'}</p>
         </div>
         <div className="management-actions">
-          <label className="dashboard-search"><span aria-hidden="true">⌕</span><input aria-label={`Buscar ${view === 'services' ? 'serviços' : 'clientes'}`} onChange={(event) => setSearch(event.target.value)} placeholder={`Buscar ${view === 'services' ? 'serviços' : 'clientes'}`} type="search" value={search} /></label>
+          <label className="dashboard-search"><span aria-hidden="true">⌕</span><input aria-label={`Buscar ${view === 'services' ? 'serviços' : 'clientes'}`} onChange={(event) => { setSearch(event.target.value); setServicePage(1) }} placeholder={`Buscar ${view === 'services' ? 'serviços' : 'clientes'}`} type="search" value={search} /></label>
           {view === 'services' && canManageServices && <button className="management-primary" onClick={() => void openServiceForm()} type="button">+ Novo serviço</button>}
           {view === 'clients' && canCreateClients && <button className="management-primary" onClick={() => { setClientForm('create'); setError(''); setNotice('') }} type="button">+ Novo cliente</button>}
         </div>
@@ -404,11 +415,11 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
       )}
 
       {serviceForm && view === 'services' && (
-        <form className="management-form" onSubmit={submitService}>
+        <form className="management-form" key={serviceForm === 'create' ? 'create' : serviceForm.id} onSubmit={submitService}>
           <div className="management-form-heading"><div><p className="dashboard-card-index">{serviceForm === 'create' ? 'NOVO REGISTRO' : 'ATUALIZAÇÃO'}</p><h3>{serviceForm === 'create' ? 'Cadastrar serviço' : `Editar ${serviceForm.serviceName}`}</h3></div><button className="dashboard-close" onClick={closeForms} type="button" aria-label="Fechar formulário">×</button></div>
           <div className="management-fields">
             <label>Nome do serviço<input autoComplete="off" defaultValue={serviceForm === 'create' ? '' : serviceForm.serviceName} maxLength={200} name="serviceName" required /></label>
-            <label>Valor (R$)<input defaultValue={serviceForm === 'create' ? '' : serviceForm.price} inputMode="decimal" name="price" pattern="\d+(\.\d+)?" placeholder="0.00" required /></label>
+            <label>Valor (R$)<input defaultValue={serviceForm === 'create' ? '' : serviceForm.price} inputMode="decimal" name="price" pattern="\d+([.,]\d{1,2})?" placeholder="0,00" required /></label>
             <label>Data inicial<input defaultValue={serviceForm === 'create' ? '' : dateInput(serviceForm.initialDate)} name="initialDate" required type="date" /></label>
             <label>Data final<input defaultValue={serviceForm === 'create' ? '' : dateInput(serviceForm.finishDate)} name="finishDate" type="date" /></label>
             <label>Cliente<select defaultValue={serviceForm === 'create' ? '' : serviceForm.clientId} name="clientId" required><option disabled value="">Selecione um cliente</option>{clients.filter((client) => client.active).map((client) => <option key={client.id} value={client.id}>{client.tradeName}</option>)}</select>{!clients.some((client) => client.active) && <small className="management-field-hint">Nenhum cliente ativo encontrado. Cadastre ou ative um cliente e abra o formulário novamente.</small>}</label>
@@ -446,7 +457,7 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
               </tr>
             </thead>
             <tbody>
-              {filteredServices.map((service) => {
+              {paginatedServices.map((service) => {
                 const isExpanded = expandedServiceId === service.id
                 const clientName = clients.find((client) => client.id === service.clientId)?.tradeName ?? service.clientName ?? 'Cliente'
                 return (
@@ -674,10 +685,42 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
           </table>
         </div>
       ) : null}
+      {view === 'services' && canManageServices && !isLoading && (
+        <div className="management-pagination">
+          <div className="management-pagination-summary" aria-live="polite">
+            <span>
+              {filteredServices.length
+                ? `${(safeServicePage - 1) * servicePageSize + 1}–${Math.min(safeServicePage * servicePageSize, filteredServices.length)} de ${filteredServices.length}`
+                : '0 de 0'}
+            </span>
+            <label htmlFor="service-page-size">Itens por página</label>
+            <select
+              id="service-page-size"
+              onChange={(event) => { setServicePageSize(Number(event.target.value)); setServicePage(1) }}
+              value={servicePageSize}
+            >
+              {servicePageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
+            </select>
+          </div>
+          <nav className="dashboard-page-controls" aria-label="Paginação da lista de serviços">
+            <button aria-label="Primeira página de serviços" disabled={safeServicePage <= 1 || isLoading} onClick={() => setServicePage(1)} type="button">«</button>
+            <button aria-label="Página anterior de serviços" disabled={safeServicePage <= 1 || isLoading} onClick={() => setServicePage((page) => Math.max(1, page - 1))} type="button">‹</button>
+            <span aria-current="page">{safeServicePage} / {totalServicePages}</span>
+            <button aria-label="Próxima página de serviços" disabled={safeServicePage >= totalServicePages || isLoading} onClick={() => setServicePage((page) => Math.min(totalServicePages, page + 1))} type="button">›</button>
+            <button aria-label="Última página de serviços" disabled={safeServicePage >= totalServicePages || isLoading} onClick={() => setServicePage(totalServicePages)} type="button">»</button>
+          </nav>
+        </div>
+      )}
       {view === 'clients' && canViewClients && !isLoading && (
         <div className="management-pagination">
           <div className="management-pagination-summary" aria-live="polite">
-            <span>{clients.length ? `${(clientPagination.page - 1) * clientPagination.limit + 1}–${(clientPagination.page - 1) * clientPagination.limit + clients.length} de ${clientPagination.total}` : `0 de ${clientPagination.total}`}</span>
+            <span>
+              {search.trim()
+                ? `${filteredClients.length} encontrado(s) nesta página (total: ${clientPagination.total})`
+                : clients.length
+                  ? `${(clientPagination.page - 1) * clientPagination.limit + 1}–${(clientPagination.page - 1) * clientPagination.limit + clients.length} de ${clientPagination.total}`
+                  : `0 de ${clientPagination.total}`}
+            </span>
             <label htmlFor="client-page-size">Itens por página</label>
             <select id="client-page-size" onChange={(event) => { setClientPageSize(Number(event.target.value)); setClientPage(1) }} value={clientPageSize}>
               {clientPageSizes.map((size) => <option key={size} value={size}>{size}</option>)}

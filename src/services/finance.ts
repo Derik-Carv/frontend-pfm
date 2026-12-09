@@ -206,17 +206,21 @@ export function formatDateBR(value?: string | null): string {
  * para centavos inteiros via manipulação de string sem ponto flutuante binário.
  */
 export function parseCurrencyInputToCents(raw: string, opts?: { allowNegative?: boolean }): number {
-  const trimmed = raw.trim().replace(/\s+/g, '').replace(/^R\$\s?/i, '')
-  if (!trimmed) {
+  const compacted = raw.trim().replace(/\s+/g, '')
+  if (!compacted) {
     throw new Error('Informe um valor monetário válido.')
   }
 
-  const isNegative = trimmed.startsWith('-')
+  const isNegative = compacted.startsWith('-')
   if (isNegative && !opts?.allowNegative) {
     throw new Error('Valor não pode ser negativo.')
   }
 
-  const unsigned = isNegative ? trimmed.slice(1) : trimmed
+  const unsignedRaw = isNegative ? compacted.slice(1) : compacted
+  const unsigned = unsignedRaw.replace(/^R\$/i, '')
+  if (!unsigned) {
+    throw new Error('Informe um valor monetário válido.')
+  }
   let normalized = unsigned
 
   if (unsigned.includes(',') && unsigned.includes('.')) {
@@ -553,7 +557,12 @@ export async function downloadEntriesCsv(
   if (params.entryType) qs.set('entryType', params.entryType)
   const suffix = qs.toString() ? `?${qs.toString()}` : ''
   const response = await apiFileRequest(`/finance/reports/export${suffix}`, token)
-  const blob = await response.blob()
+  const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
+  if (contentType && !contentType.includes('text/csv') && !contentType.includes('application/octet-stream')) {
+    throw new Error('O arquivo retornado não é um CSV válido.')
+  }
+  const buffer = await response.arrayBuffer()
+  const blob = new Blob([buffer], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
@@ -561,5 +570,5 @@ export async function downloadEntriesCsv(
   document.body.appendChild(anchor)
   anchor.click()
   anchor.remove()
-  URL.revokeObjectURL(url)
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }

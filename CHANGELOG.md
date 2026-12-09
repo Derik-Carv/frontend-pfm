@@ -2,6 +2,17 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.19.2] - 2026-12-09
+
+- **Endurecimento de CSP, Nginx e PWA (`vercel.json`, `nginx.conf`, `public/sw.js`, `src/InstallAppPrompt.tsx`, `src/version.ts`):**
+  - Adicionado `upgrade-insecure-requests` na CSP (`vercel.json` e `nginx.conf`), removidas origens `localhost` da CSP do `nginx.conf`, replicados os cabeçalhos de segurança/HSTS em `location = /sw.js` e `/index.html`, endurecido o cache HTML do Service Worker (`response.type === 'basic'` sem `no-store`/`private`) e atualizado o cache PWA para `pfm-shell-v0.19.2`.
+- **Gestão de sessão, JWT e camada HTTP (`src/services/api.ts`, `src/App.tsx`, `src/PrivacyPanel.tsx`):**
+  - Adicionado evento global `pfm_unauthorized` em respostas `401` (preservando endpoints de validação de credencial), rejeição explícita de respostas `200` não-JSON, decodificação UTF-8 do JWT, gate de verificação de sessão no boot e exportação LGPD com data local e `revokeObjectURL` seguro.
+- **Dashboard, multi-tenant e empresas (`src/Dashboard.tsx`, `src/CompanySelector.tsx`, `src/CompanyManagementPanel.tsx`):**
+  - Reset completo de estado/filtros ao alternar unidade (`handleTenantChanged`), carregamento do overview sob demanda na aba ativa, ajuste de datas ISO sem desvio de fuso, backdrop e retry no seletor de empresas e preferência de códigos manuais aplicada sobre `activeCompany ?? motherCompany` com preservação da senha digitada na edição de usuário.
+- **Notas Fiscais, Financeiro, Gestão, Admin e acessibilidade (`src/NfPanel.tsx`, `src/services/nfPdf.ts`, `src/FinancePanel.tsx`, `src/services/finance.ts`, `src/Management.tsx`, `src/PlatformAdmin.tsx`, `src/AdminPanel.tsx`, `src/ToastNotifications.tsx`, CSS):**
+  - Validação client-side de PDF (assinatura `%PDF-` + limite de `10 MB`) e `disableFontFace`/`useSystemFonts: false` no PDF.js, correção de `normalizeMoney` em `src/services/nfPdf.ts` para separadores de milhar sem vírgula decimal, `React.lazy` com `Suspense` para code-splitting dos módulos principais (`App.tsx`, `Dashboard.tsx`), suporte a `-R$` em entradas monetárias, validação de `Content-Type` no export CSV, paginação em Serviços (`15/25/50/100`), guarda anti-race-condition, `minLength={8}` + `autoComplete="new-password"` no admin e região `aria-live` persistente nos toasts.
+
 ## [0.19.0] - 2026-12-08
 
 - **SMTP próprio opcional por empresa em *Minha Empresa* (`src/CompanyManagementPanel.tsx`, `src/CompanyManagementPanel.css`, `src/services/companies.ts`):**

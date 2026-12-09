@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { notifyError, notifySuccess, notifyWarning } from './services/toast'
+import { ApiRequestError } from './services/api'
 import {
   anonymizeMyAccount,
   exportMyPrivacyData,
@@ -50,7 +51,7 @@ export function PrivacyPanel({ token, onLogout, onOpenLegal }: PrivacyPanelProps
       setSurname(response.user.surname)
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro ao carregar dados de privacidade.'
-      if (/unauthorized|token|expirad/i.test(msg)) {
+      if (err instanceof ApiRequestError && err.status === 401) {
         onLogout()
         return
       }
@@ -72,7 +73,7 @@ export function PrivacyPanel({ token, onLogout, onOpenLegal }: PrivacyPanelProps
       .catch((err) => {
         if (!active) return
         const msg = err instanceof Error ? err.message : 'Erro ao carregar dados de privacidade.'
-        if (/unauthorized|token|expirad/i.test(msg)) {
+        if (err instanceof ApiRequestError && err.status === 401) {
           onLogout()
           return
         }
@@ -112,11 +113,13 @@ export function PrivacyPanel({ token, onLogout, onOpenLegal }: PrivacyPanelProps
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url
-      anchor.download = `meus-dados-lgpd-${new Date().toISOString().slice(0, 10)}.json`
+      const now = new Date()
+      const localDay = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+      anchor.download = `meus-dados-lgpd-${localDay}.json`
       document.body.appendChild(anchor)
       anchor.click()
       anchor.remove()
-      URL.revokeObjectURL(url)
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
       setNotice('Arquivo JSON de portabilidade gerado e baixado com sucesso (LGPD Art. 18).')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao exportar dados.')

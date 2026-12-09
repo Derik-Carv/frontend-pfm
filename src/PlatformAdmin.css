@@ -799,3 +799,73 @@
   font-size: 0.85rem;
   color: var(--muted);
 }
+
+/* Governança & Auditoria LGPD / Incidentes de Segurança */
+.platform-hierarchy-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 24px;
+  padding: 22px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-md);
+  background: var(--field-bg);
+  box-shadow: var(--shadow-xs);
+  min-width: 0;
+}
+
+.platform-section-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.platform-section-header h2 {
+  margin: 0;
+  color: var(--heading);
+  font: 700 17px/1.2 var(--font-heading);
+}
+
+.platform-create-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--panel-text);
+  background: var(--accent-gradient);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: box-shadow 140ms ease, opacity 140ms ease;
+}
+
+.platform-create-btn:hover:not(:disabled) {
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.platform-create-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .platform-hierarchy-section {
+    padding: 14px;
+  }
+
+  .platform-section-header > div:last-child {
+    width: 100%;
+  }
+
+  .platform-section-header button {
+    flex: 1 1 auto;
+  }
+}

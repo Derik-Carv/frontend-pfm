@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { apiRequest, clearTenantContext, getSelectedCompanyId, setTenantContext } from './services/api'
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from 'react'
+import {
+  apiRequest,
+  clearTenantContext,
+  getSelectedCompanyId,
+  setTenantContext,
+  UNAUTHORIZED_EVENT,
+} from './services/api'
 import { getMyCompanies, type Company } from './services/companies'
 import { acceptLegalDocuments, getPrivacyMe, getPublicLegalMetadata } from './services/privacy'
-import { notifyError, notifySuccess, notifyWarning } from './services/toast'
-import { LegalDocumentsModal, type LegalDocKind } from './LegalDocumentsModal'
-import PlatformPresentation from './PlatformPresentation'
-import Dashboard from './Dashboard'
+import { clearToasts, notifyError, notifySuccess, notifyWarning } from './services/toast'
+import type { LegalDocKind } from './LegalDocumentsModal'
 import { WorkspacePicker } from './WorkspacePicker'
 import { APP_VERSION_LABEL } from './version'
 import {
@@ -17,13 +21,22 @@ import {
 } from './utils/documentFormat'
 import './App.css'
 
+const PlatformPresentation = lazy(() => import('./PlatformPresentation'))
+const Dashboard = lazy(() => import('./Dashboard'))
+const LegalDocumentsModal = lazy(() =>
+  import('./LegalDocumentsModal').then((module) => ({ default: module.LegalDocumentsModal })),
+)
+
 function decodeJwtPayload(jwtToken: string): { role: string; exp: number | null } {
   try {
-    const encodedPayload = jwtToken.split('.')[1]
-    if (!encodedPayload) return { role: '', exp: null }
-    const normalized = encodedPayload.replace(/-/g, '+').replace(/_/g, '/')
+    const parts = jwtToken.split('.')
+    if (parts.length !== 3 || !parts[1]) return { role: '', exp: null }
+    const normalized = parts[1].replace(/-/g, '+').replace(/_/g, '/')
     const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4)
-    const payload = JSON.parse(atob(padded))
+    const binary = atob(padded)
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
+    const decoded = new TextDecoder().decode(bytes)
+    const payload = JSON.parse(decoded)
     return {
       role: typeof payload.role === 'string' ? payload.role : '',
       exp: typeof payload.exp === 'number' && Number.isFinite(payload.exp) ? payload.exp : null,
@@ -104,6 +117,11 @@ function App() {
   })
   const [passwordChangeRequired, setPasswordChangeRequired] = useState(() => localStorage.getItem('passwordChangeRequired') === 'true')
   const [legalAcceptanceRequired, setLegalAcceptanceRequired] = useState(() => localStorage.getItem('legalAcceptanceRequired') === 'true')
+  const [sessionGateState, setSessionGateState] = useState<'idle' | 'verifying' | 'ready' | 'error'>(() =>
+    token ? 'verifying' : 'idle',
+  )
+  const [sessionGateError, setSessionGateError] = useState('')
+  const [sessionGateRetryKey, setSessionGateRetryKey] = useState(0)
   const [legalModalDoc, setLegalModalDoc] = useState<LegalDocKind | null>(null)
   const [legalAgreeChecked, setLegalAgreeChecked] = useState(false)
   const [dpoEmail, setDpoEmail] = useState('')
@@ -181,6 +199,12 @@ function App() {
       clearTenantContext()
       setSelectedCompanyIdState(null)
       setWorkspaceCompanies(null)
+      setSessionGateError('')
+      setSessionGateState('verifying')
+      setCompanyDraft(null)
+      setRegisterCode('')
+      setForgotEmail('')
+      setResetCode('')
       localStorage.setItem('token', result.token)
       setToken(result.token)
       setUsername(loginUsername)
@@ -472,6 +496,9 @@ function App() {
   }
 
   const handleLogout = useCallback((reason?: unknown, tone: boolean | 'error' | 'warning' | 'success' = false) => {
+    // Idempotente: se a sessão já foi encerrada (ex.: handler central de 401),
+    // chamadas tardias dos painéis não devem sobrescrever o aviso com "Sucesso".
+    if (!localStorage.getItem('token') && typeof reason !== 'string') return
     clearTenantContext()
     localStorage.removeItem('token')
     localStorage.removeItem('passwordChangeRequired')
@@ -479,15 +506,42 @@ function App() {
     setSelectedCompanyIdState(null)
     setWorkspaceCompanies(null)
     setToken(null)
+    setUsername('')
+    setCompanyDraft(null)
+    setRegisterCode('')
+    setForgotEmail('')
+    setResetCode('')
     setPasswordChangeRequired(false)
     setLegalAcceptanceRequired(false)
+    setSessionGateState('idle')
+    setSessionGateError('')
     setScreen('login')
+    clearToasts()
     const message =
       typeof reason === 'string' && reason.trim()
         ? reason
         : 'Você saiu da sua conta.'
     showMessage(message, tone)
   }, [])
+
+  useEffect(() => {
+    const onUnauthorized = () => {
+      if (localStorage.getItem('token')) {
+        handleLogout('Sua sessão expirou. Faça login novamente.', 'warning')
+      }
+    }
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === 'token' && !event.newValue) {
+        handleLogout('Sua sessão foi encerrada em outra aba.', 'warning')
+      }
+    }
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [handleLogout])
 
   useEffect(() => {
     if (!token) return
@@ -504,17 +558,21 @@ function App() {
       return
     }
 
+    const MAX_TIMEOUT_MS = 2_147_483_647
     const warningLeadMs = 5 * 60_000
     let warningTimer: number | undefined
-    if (remainingMs > warningLeadMs) {
+    if (remainingMs > warningLeadMs && remainingMs - warningLeadMs <= MAX_TIMEOUT_MS) {
       warningTimer = window.setTimeout(() => {
         notifyWarning('Sua sessão expira em 5 minutos. Salve seus lançamentos.')
       }, remainingMs - warningLeadMs)
     }
 
-    const expiryTimer = window.setTimeout(() => {
-      handleLogout('Sua sessão expirou após 1 hora. Faça login novamente.', 'warning')
-    }, remainingMs)
+    let expiryTimer: number | undefined
+    if (remainingMs <= MAX_TIMEOUT_MS) {
+      expiryTimer = window.setTimeout(() => {
+        handleLogout('Sua sessão expirou. Faça login novamente.', 'warning')
+      }, remainingMs)
+    }
 
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible' && isJwtExpired(token, 0)) {
@@ -525,7 +583,7 @@ function App() {
 
     return () => {
       if (warningTimer !== undefined) window.clearTimeout(warningTimer)
-      window.clearTimeout(expiryTimer)
+      if (expiryTimer !== undefined) window.clearTimeout(expiryTimer)
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [token, handleLogout])
@@ -533,6 +591,7 @@ function App() {
   const sessionRole = token ? decodeJwtRole(token) : ''
   const needsWorkspaceSelection = Boolean(
     token &&
+    sessionGateState === 'ready' &&
     !passwordChangeRequired &&
     !legalAcceptanceRequired &&
     sessionRole !== 'administrator' &&
@@ -591,17 +650,24 @@ function App() {
         localStorage.setItem('passwordChangeRequired', String(needsPassword))
         setLegalAcceptanceRequired(needsLegal)
         localStorage.setItem('legalAcceptanceRequired', String(needsLegal))
+        setSessionGateError('')
+        setSessionGateState('ready')
       })
       .catch((error) => {
         if (!active) return
         if (error instanceof Error && 'status' in error && error.status === 401) {
-          handleLogout()
+          handleLogout('Sua sessão expirou. Faça login novamente.', 'warning')
+          return
         }
+        setSessionGateError(
+          error instanceof Error ? error.message : 'Não foi possível validar sua sessão.',
+        )
+        setSessionGateState('error')
       })
     return () => {
       active = false
     }
-  }, [token, handleLogout])
+  }, [token, handleLogout, sessionGateRetryKey])
 
   async function handleAcceptLegalGate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -656,7 +722,45 @@ function App() {
 
   return (
     <>
-      {token && !passwordChangeRequired && !legalAcceptanceRequired ? (
+      {token && sessionGateState !== 'ready' ? (
+        <main className="workspace-picker-shell">
+          <section className="workspace-picker-card">
+            {sessionGateState === 'error' ? (
+              <>
+                <p className="eyebrow">CONEXÃO</p>
+                <h1>Não foi possível validar sua sessão</h1>
+                <p className="workspace-picker-subtitle">{sessionGateError}</p>
+                <div style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap' }}>
+                  <button
+                    className="submit-button"
+                    onClick={() => {
+                      setSessionGateError('')
+                      setSessionGateState('verifying')
+                      setSessionGateRetryKey((v) => v + 1)
+                    }}
+                    type="button"
+                  >
+                    Tentar novamente
+                  </button>
+                  <button
+                    className="text-button"
+                    onClick={() => handleLogout('Você saiu da sua conta.')}
+                    type="button"
+                  >
+                    Sair
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="eyebrow">VALIDANDO SESSÃO</p>
+                <h1>Verificando permissões e termos de acesso...</h1>
+                <p className="workspace-picker-subtitle">Aguarde um instante.</p>
+              </>
+            )}
+          </section>
+        </main>
+      ) : token && !passwordChangeRequired && !legalAcceptanceRequired ? (
         needsWorkspaceSelection ? (
           workspaceCompanies === null ? (
             <main className="workspace-picker-shell">
@@ -693,13 +797,24 @@ function App() {
             />
           )
         ) : (
-          <Dashboard
-            onLogout={handleLogout}
-            onOpenWorkspacePicker={handleOpenWorkspacePicker}
-            onThemeChange={setTheme}
-            theme={theme}
-            token={token}
-          />
+          <Suspense
+            fallback={(
+              <main className="workspace-picker-shell">
+                <section className="workspace-picker-card">
+                  <p className="eyebrow">CARREGANDO</p>
+                  <h1>Carregando módulo...</h1>
+                </section>
+              </main>
+            )}
+          >
+            <Dashboard
+              onLogout={handleLogout}
+              onOpenWorkspacePicker={handleOpenWorkspacePicker}
+              onThemeChange={setTheme}
+              theme={theme}
+              token={token}
+            />
+          </Suspense>
         )
       ) : token && !passwordChangeRequired && legalAcceptanceRequired ? (
         <main className="auth-shell">
@@ -760,10 +875,10 @@ function App() {
             <label htmlFor="current-password">Senha atual</label>
             <input autoComplete="current-password" id="current-password" name="currentPassword" required type="password" />
             <label htmlFor="new-password">Nova senha</label>
-            <input autoComplete="new-password" id="new-password" maxLength={100} minLength={8} name="newPassword" required type="password" />
+            <input autoComplete="new-password" id="new-password" maxLength={128} minLength={8} name="newPassword" required type="password" />
             <label htmlFor="confirm-password">Confirme a nova senha</label>
-            <input autoComplete="new-password" id="confirm-password" maxLength={100} minLength={8} name="confirmPassword" required type="password" />
-            <p className="password-guidance">Use de 8 a 100 caracteres. A nova senha deve ser diferente da atual.</p>
+            <input autoComplete="new-password" id="confirm-password" maxLength={128} minLength={8} name="confirmPassword" required type="password" />
+            <p className="password-guidance">Use de 8 a 128 caracteres. A nova senha deve ser diferente da atual.</p>
             <button className="submit-button" disabled={isLoading} type="submit">
               {isLoading ? 'Atualizando...' : 'Atualizar senha'}
               <span aria-hidden="true">→</span>
@@ -775,22 +890,33 @@ function App() {
       </section>
     </main>
   ) : screen === 'presentation' ? (
-    <PlatformPresentation
-      dpoEmail={dpoEmail}
-      onBackToLogin={() => {
-        setScreen('login')
-        if (window.location.hash === '#apresentacao') {
-          window.history.replaceState(null, '', window.location.pathname + window.location.search)
-        }
-      }}
-      onOpenLegal={setLegalModalDoc}
-      onRequestAccess={() => {
-        setScreen('register')
-        setRegisterStep('form')
-      }}
-      onThemeChange={setTheme}
-      theme={theme}
-    />
+    <Suspense
+      fallback={(
+        <main className="workspace-picker-shell">
+          <section className="workspace-picker-card">
+            <p className="eyebrow">CARREGANDO</p>
+            <h1>Carregando apresentação...</h1>
+          </section>
+        </main>
+      )}
+    >
+      <PlatformPresentation
+        dpoEmail={dpoEmail}
+        onBackToLogin={() => {
+          setScreen('login')
+          if (window.location.hash === '#apresentacao') {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search)
+          }
+        }}
+        onOpenLegal={setLegalModalDoc}
+        onRequestAccess={() => {
+          setScreen('register')
+          setRegisterStep('form')
+        }}
+        onThemeChange={setTheme}
+        theme={theme}
+      />
+    </Suspense>
   ) : (
     <main className="auth-shell">
       <div className="theme-switch" role="group" aria-label="Tema da tela">
@@ -839,9 +965,10 @@ function App() {
                   <input
                     autoComplete="current-password"
                     id="login-password"
-                    minLength={8}
+                    maxLength={128}
+                    minLength={6}
                     name="password"
-                    placeholder="Mínimo de 8 caracteres"
+                    placeholder="Digite sua senha"
                     required
                     type="password"
                   />
@@ -1090,7 +1217,7 @@ function App() {
                   <input
                     autoComplete="new-password"
                     id="reset-new-password"
-                    maxLength={100}
+                    maxLength={128}
                     minLength={8}
                     name="newPassword"
                     placeholder="Mínimo de 8 caracteres"
@@ -1101,7 +1228,7 @@ function App() {
                   <input
                     autoComplete="new-password"
                     id="reset-confirm-password"
-                    maxLength={100}
+                    maxLength={128}
                     minLength={8}
                     name="confirmPassword"
                     placeholder="Repita a nova senha"
@@ -1147,7 +1274,10 @@ function App() {
                     } else {
                       setScreen('login')
                       setRegisterStep('form')
+                      setCompanyDraft(null)
+                      setRegisterCode('')
                       setForgotStep('email')
+                      setForgotEmail('')
                       setResetCode('')
                     }
                     showMessage('')
@@ -1161,6 +1291,10 @@ function App() {
                 <button
                   className="auth-presentation-shortcut"
                   onClick={() => {
+                    setCompanyDraft(null)
+                    setRegisterCode('')
+                    setForgotEmail('')
+                    setResetCode('')
                     setScreen('presentation')
                     showMessage('')
                   }}
@@ -1190,10 +1324,12 @@ function App() {
     </main>
   )}
       {legalModalDoc && (
-        <LegalDocumentsModal
-          initialDoc={legalModalDoc}
-          onClose={() => setLegalModalDoc(null)}
-        />
+        <Suspense fallback={null}>
+          <LegalDocumentsModal
+            initialDoc={legalModalDoc}
+            onClose={() => setLegalModalDoc(null)}
+          />
+        </Suspense>
       )}
     </>
   )

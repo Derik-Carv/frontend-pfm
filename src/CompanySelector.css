@@ -322,7 +322,27 @@
   vertical-align: middle;
 }
 
+.company-dropdown-backdrop {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .branch-form input,
+  .branch-form select,
+  .branch-form textarea {
+    font-size: 16px;
+  }
+}
+
 @media (max-width: 680px) {
+  .company-dropdown-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 199;
+    background: rgb(0 0 0 / 50%);
+  }
+
   .company-selector-btn {
     max-width: min(190px, 52vw);
     padding: 0 9px;

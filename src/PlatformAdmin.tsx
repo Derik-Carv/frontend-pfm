@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { notifyError, notifySuccess } from './services/toast'
 import {
   getSystemMetrics,
@@ -111,6 +111,7 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
   const [expandedMotherIds, setExpandedMotherIds] = useState<Set<string>>(new Set())
 
   // Modal para visualização de clientes da empresa/filial selecionada
+  const clientsModalReqIdRef = useRef(0)
   const [clientsModal, setClientsModal] = useState<{
     companyName: string
     companyId: string
@@ -176,7 +177,13 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
     })
   }
 
+  function closeClientsModal() {
+    clientsModalReqIdRef.current += 1
+    setClientsModal(null)
+  }
+
   async function handleOpenClients(companyId: string, companyName: string) {
+    const reqId = ++clientsModalReqIdRef.current
     setClientsModal({
       companyId,
       companyName,
@@ -187,6 +194,7 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
 
     try {
       const response = await getAdminCompanyClients(token, companyId)
+      if (clientsModalReqIdRef.current !== reqId) return
       setClientsModal({
         companyId,
         companyName,
@@ -195,6 +203,7 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
         error: '',
       })
     } catch (err) {
+      if (clientsModalReqIdRef.current !== reqId) return
       setClientsModal((prev) =>
         prev
           ? {
@@ -1009,7 +1018,7 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
 
       {/* 3. MODAL: LISTAGEM DE CLIENTES DA FILIAL/MATRIZ SELECIONADA */}
       {clientsModal && (
-        <div className="branch-modal-backdrop" onClick={() => setClientsModal(null)}>
+        <div className="branch-modal-backdrop" onClick={closeClientsModal}>
           <div className="branch-modal platform-clients-modal" onClick={(e) => e.stopPropagation()}>
             <div className="branch-modal-header">
               <div>
@@ -1019,7 +1028,7 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
               <button
                 type="button"
                 className="branch-modal-close"
-                onClick={() => setClientsModal(null)}
+                onClick={closeClientsModal}
                 aria-label="Fechar"
               >
                 ×
@@ -1138,7 +1147,7 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
                 </label>
                 <label>
                   Senha Inicial *
-                  <input name="adminPassword" type="password" required minLength={6} placeholder="Mínimo 6 caracteres" />
+                  <input name="adminPassword" type="password" required minLength={8} maxLength={128} autoComplete="new-password" placeholder="Mínimo 8 caracteres" />
                 </label>
               </div>
               <label>
