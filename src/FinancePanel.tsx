@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormE
 import { apiRequest, ApiRequestError } from './services/api'
 import { updateMyCompanySettings } from './services/companies'
 import { notifyError, notifySuccess, notifyWarning } from './services/toast'
+import { TabGuideButton } from './TabGuideModal'
 import {
   cancelFinancialEntry,
   createCostCenter,
@@ -1404,6 +1405,7 @@ export default function FinancePanel({
           </p>
         </div>
         <div className="fin-heading-actions">
+          <TabGuideButton tabId="finance" />
           {!canWrite && <span className="fin-badge">Modo somente leitura ({role})</span>}
           {isCompanyAdmin && (
             <button

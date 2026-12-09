@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { notifyError, notifySuccess, notifyWarning } from './services/toast'
+import { TabGuideButton } from './TabGuideModal'
 import {
   getMyCompanies,
   listBranches,
@@ -413,6 +414,7 @@ export function CompanyManagementPanel({
         </div>
 
         <div className="management-actions">
+          <TabGuideButton tabId="company" />
           <div className="company-mgmt-tabs" role="tablist" aria-label="Subáreas da empresa">
             <button
               type="button"

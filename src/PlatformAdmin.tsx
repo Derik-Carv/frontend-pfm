@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { notifyError, notifySuccess } from './services/toast'
+import { TabGuideButton } from './TabGuideModal'
 import {
   getSystemMetrics,
   getSystemHierarchy,
@@ -340,6 +341,7 @@ export function PlatformAdminDashboard({ token, onLogout, onOpenDatabase }: Plat
           </p>
         </div>
         <div className="platform-admin-actions">
+          <TabGuideButton tabId="admin" />
           <button
             className="management-primary"
             onClick={() => {

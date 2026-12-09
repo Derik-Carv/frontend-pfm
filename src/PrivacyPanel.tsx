@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { notifyError, notifySuccess, notifyWarning } from './services/toast'
+import { TabGuideButton } from './TabGuideModal'
 import { ApiRequestError } from './services/api'
 import {
   anonymizeMyAccount,
@@ -162,6 +163,7 @@ export function PrivacyPanel({ token, onLogout, onOpenLegal }: PrivacyPanelProps
           </p>
         </div>
         <div className="privacy-actions-row">
+          <TabGuideButton tabId="privacy" />
           <button className="privacy-btn" onClick={() => onOpenLegal('privacy')} type="button">
             Política de Privacidade
           </button>

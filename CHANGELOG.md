@@ -2,6 +2,12 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.20.0] - 2026-12-09
+
+- **Guia interativo em slides em todas as abas (`src/TabGuideModal.tsx`, `src/TabGuideModal.css`, `src/data/tabGuides.ts`):**
+  - Adicionado botão **`? Guia da aba`** no cabeçalho de todos os módulos do PFM (**Dashboard BI**, **Serviços**, **Clientes**, **Notas Fiscais**, **Financeiro**, **Minha Empresa**, **Privacidade LGPD** e **Painel Admin**).
+  - Modal em slides renderizado via portal com barra de progresso, indicadores clicáveis, atalhos de teclado (`←`, `→`, `Esc`), temas **Escuro/Claro** e layout responsivo (`safe-area-inset` e empilhamento mobile), destacando principais ferramentas, como usar na prática e benefícios de cada aba.
+
 ## [0.19.2] - 2026-12-09
 
 - **Endurecimento de CSP, Nginx e PWA (`vercel.json`, `nginx.conf`, `public/sw.js`, `src/InstallAppPrompt.tsx`, `src/version.ts`):**

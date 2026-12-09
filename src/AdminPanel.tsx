@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
 import { apiRequest } from './services/api'
 import { notifyError, notifySuccess, notifyWarning } from './services/toast'
+import { TabGuideButton } from './TabGuideModal'
 import { PlatformAdminDashboard } from './PlatformAdmin'
 import {
   digitsOnly,
@@ -350,6 +351,7 @@ function AdminPanel({ token, onLogout }: AdminPanelProps) {
           <p>Cadastre e edite informações sem precisar montar JSON.</p>
         </div>
         <div className="admin-tab-actions">
+          <TabGuideButton tabId="admin" />
           <button className="management-secondary" onClick={() => setAdminTab('platform')} type="button">← Central da Plataforma</button>
           <button className="management-primary" onClick={openCreate} type="button">+ Novo registro</button>
         </div>

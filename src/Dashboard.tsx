@@ -3,6 +3,7 @@ import { apiRequest } from './services/api'
 import type { LegalDocKind } from './LegalDocumentsModal'
 import { getPublicLegalMetadata } from './services/privacy'
 import { clearToasts, notifyError } from './services/toast'
+import { TabGuideButton } from './TabGuideModal'
 import { APP_VERSION_LABEL } from './version'
 import './Dashboard.css'
 
@@ -622,9 +623,12 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
             <h1>Painel Analítico de Serviços</h1>
             <p className="dashboard-description">Visualização, exploração de dados, cruzamento de métricas e drill-down em tempo real.</p>
           </div>
-          <button className="dashboard-refresh" disabled={isLoading || isOverviewLoading} onClick={() => setRefreshing((value) => value + 1)} type="button">
-            <span aria-hidden="true">↻</span> Sincronizar dados
-          </button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+            <TabGuideButton tabId="overview" />
+            <button className="dashboard-refresh" disabled={isLoading || isOverviewLoading} onClick={() => setRefreshing((value) => value + 1)} type="button">
+              <span aria-hidden="true">↻</span> Sincronizar dados
+            </button>
+          </div>
         </section>
 
         {loadErrorMessage && (

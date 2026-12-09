@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { apiRequest } from './services/api'
 import { anonymizeClient } from './services/privacy'
 import { notifyError, notifySuccess } from './services/toast'
+import { TabGuideButton } from './TabGuideModal'
 import {
   applyMaskedInput,
   digitsOnly,
@@ -389,6 +390,7 @@ function ManagementPanel({ view, role, token, onLogout, onDataChanged }: Managem
           <p>{view === 'services' ? 'Consulte, cadastre e atualize os serviços autorizados.' : 'Consulte e cadastre clientes.'}</p>
         </div>
         <div className="management-actions">
+          <TabGuideButton tabId={view === 'services' ? 'services' : 'clients'} />
           <label className="dashboard-search"><span aria-hidden="true">⌕</span><input aria-label={`Buscar ${view === 'services' ? 'serviços' : 'clientes'}`} onChange={(event) => { setSearch(event.target.value); setServicePage(1) }} placeholder={`Buscar ${view === 'services' ? 'serviços' : 'clientes'}`} type="search" value={search} /></label>
           {view === 'services' && canManageServices && <button className="management-primary" onClick={() => void openServiceForm()} type="button">+ Novo serviço</button>}
           {view === 'clients' && canCreateClients && <button className="management-primary" onClick={() => { setClientForm('create'); setError(''); setNotice('') }} type="button">+ Novo cliente</button>}

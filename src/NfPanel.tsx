@@ -3,6 +3,7 @@ import { apiFileRequest, apiRequest, ApiRequestError, getViewScope } from './ser
 import { getMyCompanies } from './services/companies'
 import { extractNfFields, type ExtractedNfFields, type NfPdfField } from './services/nfPdf'
 import { notifyError, notifySuccess, notifyWarning } from './services/toast'
+import { TabGuideButton } from './TabGuideModal'
 import './NfPanel.css'
 
 type FiscalNote = {
@@ -707,6 +708,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
           <p>Consulte notas vinculadas, envie PDFs e registre desativações.</p>
         </div>
         <div className="nf-heading-actions">
+          <TabGuideButton tabId="nf" />
           <span className="nf-role-note">Acesso: {role}</span>
           {canCreate && <button className="management-primary" disabled={isCreateOpen} onClick={() => void openCreateForm()} type="button">Upload de NF</button>}
         </div>
