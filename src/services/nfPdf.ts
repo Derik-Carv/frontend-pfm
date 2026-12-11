@@ -87,7 +87,12 @@ export async function extractNfFields(file: File): Promise<NfPdfExtraction> {
   if (!text) throw new Error('O PDF não contém texto selecionável. Preencha os campos manualmente.')
 
   const numberNf = valueAfterLabel(text, 'NÚMERO DA NFS-e', /\s*(\d+)/) ?? ''
-  const acessKey = valueAfterLabel(text, 'CHAVE DE ACESSO DA NFS-e', /\s*(\d{44,50})(?!\d)/) ?? ''
+  const acessKey =
+    valueAfterLabel(
+      text,
+      'CHAVE DE ACESSO DA NFS-e',
+      /\s*([A-Za-z0-9]{50}|[A-Za-z0-9]{44})(?![A-Za-z0-9])/,
+    )?.toUpperCase() ?? ''
   const rawDate = valueAfterLabel(text, 'DATA E HORA DA EMISSÃO DA NFS-e', /\s*(\d{2}\/\d{2}\/\d{4})/) ?? ''
   const dateParts = rawDate.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
   const emissionDate = dateParts ? `${dateParts[3]}-${dateParts[2]}-${dateParts[1]}` : ''

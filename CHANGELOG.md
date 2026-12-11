@@ -2,6 +2,12 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.20.1] - 2026-12-10
+
+- **Suporte a chave de acesso alfanumérica (DANFSe v2.0) no upload de NF (`src/services/nfPdf.ts`, `src/NfPanel.tsx`):**
+  - Atualizada a extração automática de PDF (`CHAVE DE ACESSO DA NFS-e`) para capturar integralmente chaves alfanuméricas de `44` ou `50` caracteres (ex.: `1502400226703647900019700000000000172612700006HWO0`) sem truncar letras finais.
+  - Atualizados o `<input>` (`pattern`, remoção de `inputMode="numeric"` restritivo e normalização alfanumérica em maiúsculas), a validação client-side do envio e o cache PWA (`pfm-shell-v0.20.1`).
+
 ## [0.20.0] - 2026-12-09
 
 - **Guia interativo em slides em todas as abas (`src/TabGuideModal.tsx`, `src/TabGuideModal.css`, `src/data/tabGuides.ts`):**

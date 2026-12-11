@@ -436,14 +436,14 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
     const nf = {
       typeId: String(data.get('typeId') ?? '').trim(),
       numberNf: String(data.get('numberNf') ?? '').trim(),
-      acessKey: String(data.get('acessKey') ?? '').replace(/\D/g, ''),
+      acessKey: String(data.get('acessKey') ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(),
       thirdPartyClientId: String(data.get('thirdPartyClientId') ?? '').trim(),
       emissionDate: String(data.get('emissionDate') ?? ''),
       totalValue: Number(data.get('totalValue')),
       servicesId: String(data.get('servicesId') ?? '').trim(),
     }
-    if (!/^\d{44}$|^\d{50}$/.test(nf.acessKey)) {
-      notifyWarning('A chave de acesso deve conter 44 ou 50 dígitos numéricos.')
+    if (!/^[A-Za-z0-9]{44}$|^[A-Za-z0-9]{50}$/.test(nf.acessKey)) {
+      notifyWarning('A chave de acesso deve conter 44 ou 50 caracteres alfanuméricos.')
       setIsSaving(false)
       return
     }
@@ -720,7 +720,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
           <div className="management-fields">
             <label>Arquivo PDF<input accept="application/pdf,.pdf" name="file" onChange={(event) => { void handlePdfSelection(event.currentTarget.files?.[0] ?? null) }} required type="file" /></label>
             <label>Número da NF<input autoComplete="off" maxLength={50} name="numberNf" onChange={(event) => setPdfFields({ ...pdfFields, numberNf: event.target.value })} required value={pdfFields.numberNf} /></label>
-            <label className="management-full-field">Chave de acesso<input autoComplete="off" inputMode="numeric" maxLength={50} name="acessKey" onChange={(event) => setPdfFields({ ...pdfFields, acessKey: event.target.value })} pattern="(\d{44}|\d{50})" required value={pdfFields.acessKey} /></label>
+            <label className="management-full-field">Chave de acesso<input autoComplete="off" maxLength={50} name="acessKey" onChange={(event) => setPdfFields({ ...pdfFields, acessKey: event.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase() })} pattern="([A-Za-z0-9]{44}|[A-Za-z0-9]{50})" required value={pdfFields.acessKey} /></label>
             <label>Tipo de NF<select disabled={isLoadingTypes || isLoadingClients || !types.length} name="typeId" onChange={(event) => { void selectType(event.target.value) }} required value={selectedTypeId}><option value="">{isLoadingTypes ? 'Carregando tipos...' : types.length ? 'Selecione um tipo' : 'Nenhum tipo ativo disponível'}</option>{types.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
             <label>Cliente relacionado<select disabled={!selectedTypeId || isLoadingClients || !formClients.some((client) => client.active)} name="thirdPartyClientId" onChange={(event) => { setSelectedClientId(event.target.value); setServices([]); setServicesLoadError('') }} required value={selectedClientId}><option value="">{!selectedTypeId ? 'Selecione primeiro um tipo' : isLoadingClients ? 'Carregando clientes...' : formClients.length ? 'Selecione um cliente' : 'Clientes indisponíveis'}</option>{formClients.filter((client) => client.active).map((client) => <option key={client.id} value={client.id}>{client.tradeName}</option>)}</select></label>
             <label>Data de emissão<input name="emissionDate" onChange={(event) => setPdfFields({ ...pdfFields, emissionDate: event.target.value })} required type="date" value={pdfFields.emissionDate} /></label>
