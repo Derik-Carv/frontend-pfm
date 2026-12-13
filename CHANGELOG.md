@@ -2,6 +2,17 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.21.1] - 2026-12-13
+
+- **Cancelamentos/baixas em sequência sem travamento (`src/FinancePanel.tsx`, `src/services/toast.ts`):**
+  - Reduzido o número de requisições após cancelar (`1 GET` em vez de `6`) e após baixar/estornar (`3 GETs` em vez de `7`), adiando a recarga dos relatórios do resumo para quando a aba **Fluxo de Caixa & Aging** for aberta.
+  - Adicionada deduplicação de notificações de rate limit em `toast.ts` para não empilhar múltiplos alertas repetidos na tela.
+- **Ocultação padrão com botão de exibição para cancelados, estornadas e inativos (`src/FinancePanel.tsx`, `src/services/finance.ts`):**
+  - **Títulos Financeiros:** títulos `cancelados` ficam ocultos por padrão (`excludeCancelled=true`), com botão **`Mostrar cancelados` / `Ocultar cancelados`** ao lado de *Filtros avançados* (ou via filtro de Situação).
+  - **Histórico de Baixas:** baixas estornadas e lançamentos de estorno ficam ocultos por padrão dentro do detalhe expandido do título, com botão **`Mostrar estornadas (N)` / `Ocultar estornadas (N)`**.
+  - **Contas Bancárias, Categorias & Centros:** registros inativos ficam ocultos por padrão, com botão **`Mostrar inativos (N)` / `Ocultar inativos (N)`**.
+  - Cache PWA atualizado para `pfm-shell-v0.21.1`.
+
 ## [0.21.0] - 2026-12-13
 
 - **Nova aba Comprovantes (`src/ReceiptsPanel.tsx`, `src/ReceiptsPanel.css`, `src/services/receipts.ts`, `src/utils/imageCompress.ts`):**

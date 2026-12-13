@@ -400,6 +400,7 @@ export function listFinancialEntries(
     competenceFrom?: string
     competenceTo?: string
     excludeIntercompany?: boolean
+    excludeCancelled?: boolean
     search?: string
   },
 ) {
@@ -416,6 +417,7 @@ export function listFinancialEntries(
   if (params.competenceFrom) qs.set('competenceFrom', params.competenceFrom)
   if (params.competenceTo) qs.set('competenceTo', params.competenceTo)
   if (params.excludeIntercompany) qs.set('excludeIntercompany', 'true')
+  if (params.excludeCancelled) qs.set('excludeCancelled', 'true')
   if (params.search) qs.set('search', params.search)
 
   return apiRequest<{

@@ -67,6 +67,14 @@ function pushToast(variant: ToastVariant, message: string, details?: string[]) {
   if (!cleanMessage) return
 
   const cleanDetails = details?.map((d) => d.trim()).filter(Boolean)
+  const isRateLimit = variant === 'error' && /rate limit exceeded|muitas requisições/i.test(cleanMessage)
+  if (isRateLimit) {
+    for (const item of [...toasts]) {
+      if (item.variant === 'error' && /rate limit exceeded|muitas requisições/i.test(item.message)) {
+        dismissToast(item.id)
+      }
+    }
+  }
   const existing = toasts.find(
     (item) =>
       item.variant === variant &&

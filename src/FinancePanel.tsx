@@ -263,6 +263,7 @@ export default function FinancePanel({
 
   // Entries list & filters
   const entriesRequestIdRef = useRef(0)
+  const reportsDirtyRef = useRef(false)
   const [entries, setEntries] = useState<FinancialEntry[]>([])
   const [entriesPage, setEntriesPage] = useState(1)
   const [entriesLimit, setEntriesLimit] = useState<15 | 25 | 50 | 100>(15)
@@ -283,6 +284,9 @@ export default function FinancePanel({
   const [filterMaxAmount, setFilterMaxAmount] = useState('')
   const [filterSort, setFilterSort] = useState<EntrySortOption>('default')
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
+  const [showCancelledEntries, setShowCancelledEntries] = useState(false)
+  const [showReversedSettlements, setShowReversedSettlements] = useState(false)
+  const [showInactiveStructure, setShowInactiveStructure] = useState(false)
   const [filterSearch, setFilterSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
 
@@ -478,6 +482,7 @@ export default function FinancePanel({
         ...(filterCompetenceFrom ? { competenceFrom: filterCompetenceFrom } : {}),
         ...(filterCompetenceTo ? { competenceTo: filterCompetenceTo } : {}),
         ...(filterExcludeIntercompany && !isPersonal ? { excludeIntercompany: true } : {}),
+        ...(!showCancelledEntries && !filterStatus ? { excludeCancelled: true } : {}),
         ...(debouncedSearch ? { search: debouncedSearch } : {}),
       })
       if (requestId !== entriesRequestIdRef.current) return
@@ -508,6 +513,7 @@ export default function FinancePanel({
     filterType,
     handleLoadError,
     isPersonal,
+    showCancelledEntries,
     token,
   ])
 
@@ -552,6 +558,13 @@ export default function FinancePanel({
   }, [cashflowFrom, cashflowTo, handleLoadError, token])
 
   useEffect(() => {
+    if (subTab === 'summary' && reportsDirtyRef.current) {
+      reportsDirtyRef.current = false
+      void loadCoreAndReports()
+    }
+  }, [loadCoreAndReports, subTab])
+
+  useEffect(() => {
     let active = true
     const requestId = ++entriesRequestIdRef.current
     void listFinancialEntries(token, {
@@ -567,6 +580,7 @@ export default function FinancePanel({
       ...(filterCompetenceFrom ? { competenceFrom: filterCompetenceFrom } : {}),
       ...(filterCompetenceTo ? { competenceTo: filterCompetenceTo } : {}),
       ...(filterExcludeIntercompany && !isPersonal ? { excludeIntercompany: true } : {}),
+      ...(!showCancelledEntries && !filterStatus ? { excludeCancelled: true } : {}),
       ...(debouncedSearch ? { search: debouncedSearch } : {}),
     })
       .then((res) => {
@@ -603,6 +617,7 @@ export default function FinancePanel({
     filterType,
     handleLoadError,
     isPersonal,
+    showCancelledEntries,
     token,
   ])
 
@@ -1182,7 +1197,15 @@ export default function FinancePanel({
       setNotice(`${res.message} · Saldo atualizado: ${formatCentsBRL(res.accountCurrentBalanceCents)}`)
       const targetId = settlingEntry.id
       setSettlingEntry(null)
-      await Promise.all([loadEntries(), loadCoreAndReports(), refreshEntryDetail(targetId)])
+      reportsDirtyRef.current = true
+      await Promise.all([
+        loadEntries(),
+        refreshEntryDetail(targetId),
+        listFinancialAccounts(token).then((accRes) => {
+          setAccounts(accRes.accounts)
+          setTotalBalanceCents(accRes.totalBalanceCents)
+        }),
+      ])
     } catch (err) {
       handleApiError(err, 'Falha ao registrar baixa financeira.')
     } finally {
@@ -1209,7 +1232,15 @@ export default function FinancePanel({
       const targetEntryId = reversingSettlement.entryId
       setReversingSettlement(null)
       setActionReason('')
-      await Promise.all([loadEntries(), loadCoreAndReports(), refreshEntryDetail(targetEntryId)])
+      reportsDirtyRef.current = true
+      await Promise.all([
+        loadEntries(),
+        refreshEntryDetail(targetEntryId),
+        listFinancialAccounts(token).then((accRes) => {
+          setAccounts(accRes.accounts)
+          setTotalBalanceCents(accRes.totalBalanceCents)
+        }),
+      ])
     } catch (err) {
       handleApiError(err, 'Falha ao estornar baixa.')
     } finally {
@@ -1226,9 +1257,13 @@ export default function FinancePanel({
     try {
       const res = await cancelFinancialEntry(token, cancellingEntry.id, actionReason.trim())
       setNotice(res.message)
+      if (expandedEntryId === cancellingEntry.id) {
+        setExpandedEntryId(null)
+      }
       setCancellingEntry(null)
       setActionReason('')
-      await Promise.all([loadEntries(), loadCoreAndReports()])
+      reportsDirtyRef.current = true
+      await loadEntries()
     } catch (err) {
       handleApiError(err, 'Falha ao cancelar título.')
     } finally {
@@ -1473,6 +1508,7 @@ export default function FinancePanel({
     setFilterMinAmount('')
     setFilterMaxAmount('')
     setFilterSort('default')
+    setShowCancelledEntries(false)
     setFilterSearch('')
     setDebouncedSearch('')
     setEntriesPage(1)
@@ -1932,6 +1968,17 @@ export default function FinancePanel({
                   <span className="fin-filter-count-badge">{advancedFilterCount}</span>
                 )}
               </button>
+              <button
+                aria-pressed={showCancelledEntries}
+                className={`fin-btn ${showCancelledEntries ? 'is-active-filter' : ''}`}
+                onClick={() => {
+                  setShowCancelledEntries((prev) => !prev)
+                  setEntriesPage(1)
+                }}
+                type="button"
+              >
+                {showCancelledEntries ? 'Ocultar cancelados' : 'Mostrar cancelados'}
+              </button>
               {activeFilterChips.length > 0 && (
                 <button
                   className="fin-clear-btn"
@@ -2224,53 +2271,78 @@ export default function FinancePanel({
                                 )}
                               </div>
 
-                              <div style={{ marginTop: 14 }}>
-                                <strong style={{ fontSize: 12 }}>Histórico de Baixas e Estornos (Imutável)</strong>
-                                {settlements.length === 0 ? (
-                                  <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--muted)' }}>
-                                    Nenhuma movimentação registrada ainda para este título.
-                                  </p>
-                                ) : (
-                                  <div className="fin-settlement-list">
-                                    {settlements.map((s) => {
-                                      const alreadyReversed = reversedIds.has(s.id)
-                                      return (
-                                        <div className="fin-settlement-item" key={s.id}>
-                                          <div>
-                                            <strong>
-                                              {s.settlementType === 'reversal' ? '↩ ESTORNO' : '✓ BAIXA'} ·{' '}
-                                              {formatCentsBRL(s.totalSettledCents)}
-                                            </strong>{' '}
-                                            <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                                              (Principal {formatCentsBRL(s.principalCents)} · Taxa{' '}
-                                              {formatCentsBRL(s.gatewayFeeCents)} · {PAYMENT_METHOD_LABELS[s.paymentMethod]} ·{' '}
-                                              {s.accountName ?? 'Conta'} · {formatDateBR(s.settledAt)})
-                                            </span>
-                                            {s.notes && (
-                                              <div style={{ fontSize: 11, color: 'var(--muted)' }}>{s.notes}</div>
-                                            )}
-                                          </div>
-                                          {canWrite && s.settlementType === 'payment' && !alreadyReversed && (
-                                            <button
-                                              className="fin-btn is-danger"
-                                              onClick={() => {
-                                                setReversingSettlement(s)
-                                                setActionReason('')
-                                              }}
-                                              type="button"
-                                            >
-                                              Estornar
-                                            </button>
-                                          )}
-                                          {alreadyReversed && (
-                                            <span className="fin-badge is-cancelled">Estornada</span>
-                                          )}
-                                        </div>
-                                      )
-                                    })}
+                              {(() => {
+                                const activeSettlements = settlements.filter(
+                                  (s) => s.settlementType === 'payment' && !reversedIds.has(s.id),
+                                )
+                                const reversedCount = settlements.length - activeSettlements.length
+                                const visibleSettlements = showReversedSettlements ? settlements : activeSettlements
+                                return (
+                                  <div style={{ marginTop: 14 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                                      <strong style={{ fontSize: 12 }}>Histórico de Baixas e Estornos (Imutável)</strong>
+                                      {reversedCount > 0 && (
+                                        <button
+                                          aria-pressed={showReversedSettlements}
+                                          className={`fin-btn ${showReversedSettlements ? 'is-active-filter' : ''}`}
+                                          onClick={() => setShowReversedSettlements((prev) => !prev)}
+                                          type="button"
+                                        >
+                                          {showReversedSettlements
+                                            ? `Ocultar estornadas (${reversedCount})`
+                                            : `Mostrar estornadas (${reversedCount})`}
+                                        </button>
+                                      )}
+                                    </div>
+                                    {visibleSettlements.length === 0 ? (
+                                      <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--muted)' }}>
+                                        {reversedCount > 0
+                                          ? `Nenhuma baixa ativa. Há ${reversedCount} registro(s) estornado(s) oculto(s).`
+                                          : 'Nenhuma movimentação registrada ainda para este título.'}
+                                      </p>
+                                    ) : (
+                                      <div className="fin-settlement-list">
+                                        {visibleSettlements.map((s) => {
+                                          const alreadyReversed = reversedIds.has(s.id)
+                                          return (
+                                            <div className="fin-settlement-item" key={s.id}>
+                                              <div>
+                                                <strong>
+                                                  {s.settlementType === 'reversal' ? '↩ ESTORNO' : '✓ BAIXA'} ·{' '}
+                                                  {formatCentsBRL(s.totalSettledCents)}
+                                                </strong>{' '}
+                                                <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                                                  (Principal {formatCentsBRL(s.principalCents)} · Taxa{' '}
+                                                  {formatCentsBRL(s.gatewayFeeCents)} · {PAYMENT_METHOD_LABELS[s.paymentMethod]} ·{' '}
+                                                  {s.accountName ?? 'Conta'} · {formatDateBR(s.settledAt)})
+                                                </span>
+                                                {s.notes && (
+                                                  <div style={{ fontSize: 11, color: 'var(--muted)' }}>{s.notes}</div>
+                                                )}
+                                              </div>
+                                              {canWrite && s.settlementType === 'payment' && !alreadyReversed && (
+                                                <button
+                                                  className="fin-btn is-danger"
+                                                  onClick={() => {
+                                                    setReversingSettlement(s)
+                                                    setActionReason('')
+                                                  }}
+                                                  type="button"
+                                                >
+                                                  Estornar
+                                                </button>
+                                              )}
+                                              {alreadyReversed && (
+                                                <span className="fin-badge is-cancelled">Estornada</span>
+                                              )}
+                                            </div>
+                                          )
+                                        })}
+                                      </div>
+                                    )}
                                   </div>
-                                )}
-                              </div>
+                                )
+                              })()}
                             </td>
                           </tr>
                         )}
@@ -2325,7 +2397,16 @@ export default function FinancePanel({
         </section>
       )}
 
-      {subTab === 'structure' && (
+      {subTab === 'structure' && (() => {
+        const visibleAccounts = showInactiveStructure ? accounts : accounts.filter((a) => a.active)
+        const visibleCategories = showInactiveStructure ? categories : categories.filter((c) => c.active)
+        const visibleCostCenters = showInactiveStructure ? costCenters : costCenters.filter((cc) => cc.active)
+        const inactiveStructureCount =
+          accounts.filter((a) => !a.active).length +
+          categories.filter((c) => !c.active).length +
+          costCenters.filter((cc) => !cc.active).length
+
+        return (
         <>
           {isCompanyAdmin && (
             <section className="fin-panel fin-code-mode-bar" aria-label="Preferência de códigos financeiros">
@@ -2349,9 +2430,23 @@ export default function FinancePanel({
           )}
 
           <section className="fin-panel is-accent">
-            <h3>Contas Financeiras e Caixas</h3>
+            <div className="fin-section-heading">
+              <h3>Contas Financeiras e Caixas</h3>
+              {inactiveStructureCount > 0 && (
+                <button
+                  aria-pressed={showInactiveStructure}
+                  className={`fin-btn ${showInactiveStructure ? 'is-active-filter' : ''}`}
+                  onClick={() => setShowInactiveStructure((prev) => !prev)}
+                  type="button"
+                >
+                  {showInactiveStructure
+                    ? `Ocultar inativos (${inactiveStructureCount})`
+                    : `Mostrar inativos (${inactiveStructureCount})`}
+                </button>
+              )}
+            </div>
             <div className="fin-cards-grid">
-              {accounts.map((acc) => (
+              {visibleAccounts.map((acc) => (
                 <article className="fin-account-card" key={acc.id}>
                   <div className="fin-card-top">
                     <strong>{acc.name}</strong>
@@ -2424,7 +2519,7 @@ export default function FinancePanel({
 
           <div className="fin-grid-2">
             <section className="fin-panel">
-              <h3>Plano de Categorias ({categories.length})</h3>
+              <h3>Plano de Categorias ({visibleCategories.length})</h3>
               <div className="fin-table-wrap" style={{ maxHeight: 320, overflowY: 'auto' }}>
                 <table className="fin-table">
                   <thead>
@@ -2435,7 +2530,7 @@ export default function FinancePanel({
                     </tr>
                   </thead>
                   <tbody>
-                    {categories.map((cat) => (
+                    {visibleCategories.map((cat) => (
                       <tr key={cat.id}>
                         <td><strong>{cat.code}</strong></td>
                         <td>
@@ -2482,7 +2577,7 @@ export default function FinancePanel({
             </section>
 
             <section className="fin-panel">
-              <h3>Centros de Custo ({costCenters.length})</h3>
+              <h3>Centros de Custo ({visibleCostCenters.length})</h3>
               <div className="fin-table-wrap" style={{ maxHeight: 320, overflowY: 'auto' }}>
                 <table className="fin-table">
                   <thead>
@@ -2493,14 +2588,14 @@ export default function FinancePanel({
                     </tr>
                   </thead>
                   <tbody>
-                    {costCenters.length === 0 ? (
+                    {visibleCostCenters.length === 0 ? (
                       <tr>
                         <td colSpan={3} style={{ color: 'var(--muted)' }}>
                           Nenhum centro de custo cadastrado.
                         </td>
                       </tr>
                     ) : (
-                      costCenters.map((cc) => (
+                      visibleCostCenters.map((cc) => (
                         <tr key={cc.id}>
                           <td><strong>{cc.code}</strong></td>
                           <td>{cc.name}</td>
@@ -2537,7 +2632,8 @@ export default function FinancePanel({
             </section>
           </div>
         </>
-      )}
+        )
+      })()}
 
       {/* Modal: Novo Título */}
       {isNewEntryOpen && (
