@@ -2,6 +2,14 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.22.0] - 2026-12-13
+
+- **Importação via Planilha `.xlsx` / `.csv` e Fatura Nubank (`src/FinanceImportModal.tsx`, `src/FinancePanel.tsx`, `src/FinancePanel.css`, `src/services/finance.ts`):**
+  - Botão **Importar Planilha** ao lado de *Exportar CSV* com fluxo guiado em 3 etapas: download do modelo Excel oficial `.xlsx` (com abas `Lancamentos` e `Instrucoes_e_Codigos`), upload de `.xlsx` ou `.csv` (incluindo faturas Nubank com preenchimento automático de vencimento/categoria padrão) e pré-visualização antes do lançamento.
+  - Pré-visualização interativa e **editável inline** em todas as linhas não ignoradas (Tipo, Descrição, Vencimento, Categoria e Valor R$), com revalidação ao vivo (`Válida` / `Erro`), seleção automática ao corrigir pendências e atualização dinâmica dos totais.
+  - Ajuste responsivo de larguras (`min(1320px, calc(100vw - 32px))`), especificidade `.fin-modal` para evitar quebra em linha dupla no mobile (`390×844`) e encaixe completo sem rolagem horizontal no desktop (`1440×900`).
+  - Atualização da versão (`src/version.ts`, `package.json`) e cache PWA (`public/sw.js` → `pfm-shell-v0.22.0`).
+
 ## [0.21.1] - 2026-12-13
 
 - **Cancelamentos/baixas em sequência sem travamento (`src/FinancePanel.tsx`, `src/services/toast.ts`):**

@@ -217,6 +217,10 @@
 }
 
 .fin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   min-height: 36px;
   padding: 0 14px;
   border: 1px solid var(--border-strong);
@@ -920,6 +924,10 @@
   width: min(740px, 100%);
 }
 
+.fin-modal-import {
+  width: min(1320px, calc(100vw - 32px));
+}
+
 .fin-entry-tags {
   display: flex;
   flex-wrap: wrap;
@@ -1198,5 +1206,135 @@ input.fin-file-input-hidden {
   }
   .fin-past-interest-pill {
     grid-column: span 1;
+  }
+}
+
+/* Modal: Importacao CSV */
+.fin-import-steps {
+  display: grid;
+  gap: 14px;
+}
+
+.fin-import-req-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fin-import-req-card {
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--field-bg);
+  font-size: 12px;
+}
+
+.fin-import-req-card.is-required {
+  border-color: var(--accent-border);
+}
+
+.fin-import-req-card strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--heading);
+}
+
+.fin-import-req-card ul {
+  margin: 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.fin-import-error-box {
+  padding: 10px 12px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: 12px;
+}
+
+.fin-import-error-box ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.fin-import-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fin-import-preview-wrap {
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.fin-import-preview-wrap .fin-table {
+  min-width: 1160px;
+  font-size: 12px;
+}
+
+.fin-import-preview-wrap .fin-table th,
+.fin-import-preview-wrap .fin-table td {
+  padding: 8px 7px;
+  vertical-align: top;
+}
+
+.fin-modal .fin-import-inline-input,
+.fin-modal .fin-import-inline-select {
+  width: 100%;
+  min-width: 96px;
+  height: 36px;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--input-bg);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.fin-modal .fin-import-inline-select.is-type {
+  min-width: 114px;
+  width: 114px;
+}
+
+.fin-modal .fin-import-inline-input.is-desc {
+  min-width: 280px;
+}
+
+.fin-modal .fin-import-inline-input.is-date {
+  min-width: 138px;
+  width: 138px;
+}
+
+.fin-modal .fin-import-inline-input.is-amount {
+  min-width: 92px;
+  width: 92px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.fin-modal .fin-import-inline-select.is-category {
+  min-width: 318px;
+}
+
+.fin-modal .fin-import-inline-input.is-invalid,
+.fin-modal .fin-import-inline-select.is-invalid {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+@media (max-width: 760px) {
+  .fin-import-req-grid {
+    grid-template-columns: 1fr;
   }
 }

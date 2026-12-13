@@ -733,3 +733,134 @@ export function sendEntryReminderNow(
     },
   )
 }
+
+export type ImportSourceFormat = 'pfm_standard' | 'nubank_invoice'
+
+export interface ImportPreviewRow {
+  rowNumber: number
+  status: 'valid' | 'error' | 'skipped'
+  reason: string | null
+  entryType: EntryType
+  description: string
+  amountCents: number
+  competenceDate: string
+  issueDate: string
+  dueDate: string
+  categoryId: string | null
+  categoryCode: string | null
+  categoryName: string | null
+  costCenterId: string | null
+  costCenterCode: string | null
+  counterpartyName: string | null
+  documentNumber: string | null
+  notes: string | null
+}
+
+export interface ImportPreviewResponse {
+  message: string
+  detectedFormat: ImportSourceFormat | 'unknown'
+  fileName: string
+  suggestedDueDate: string | null
+  headerErrors: string[]
+  summary: {
+    totalRows: number
+    validCount: number
+    errorCount: number
+    skippedCount: number
+    totalAmountCents: number
+  }
+  rows: ImportPreviewRow[]
+}
+
+export interface ImportCommitEntryInput {
+  entryType: EntryType
+  description: string
+  amountCents: number
+  competenceDate: string
+  issueDate: string
+  dueDate: string
+  categoryId: string
+  costCenterId?: string | null
+  clientId?: string | null
+  counterpartyName?: string | null
+  documentNumber?: string | null
+  notes?: string | null
+}
+
+export interface ImportCommitResponse {
+  message: string
+  importedCount: number
+  totalAmountCents: number
+  entries: FinancialEntry[]
+}
+
+export async function downloadImportTemplateCsv(token: string) {
+  const response = await apiFileRequest('/finance/entries-import/template', token)
+  const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
+  if (
+    contentType &&
+    !contentType.includes('spreadsheetml') &&
+    !contentType.includes('text/csv') &&
+    !contentType.includes('application/octet-stream')
+  ) {
+    throw new Error('O arquivo modelo retornado não é uma planilha válida.')
+  }
+  const buffer = await response.arrayBuffer()
+  const isCsv = contentType.includes('text/csv')
+  const blob = new Blob([buffer], {
+    type: isCsv
+      ? 'text/csv;charset=utf-8'
+      : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = isCsv
+    ? 'modelo-importacao-financeiro-pfm.csv'
+    : 'modelo-importacao-financeiro-pfm.xlsx'
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+export function previewImportFinancialEntries(
+  token: string,
+  input: {
+    file: File
+    defaultCategoryId?: string | null
+    defaultDueDate?: string | null
+    defaultCostCenterId?: string | null
+  },
+) {
+  const form = new FormData()
+  form.append('file', input.file)
+  if (input.defaultCategoryId) form.append('defaultCategoryId', input.defaultCategoryId)
+  if (input.defaultDueDate) form.append('defaultDueDate', input.defaultDueDate)
+  if (input.defaultCostCenterId) form.append('defaultCostCenterId', input.defaultCostCenterId)
+
+  return apiRequest<ImportPreviewResponse>('/finance/entries-import/preview', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  })
+}
+
+export function commitImportFinancialEntries(
+  token: string,
+  idempotencyKey: string,
+  payload: {
+    sourceFormat: ImportSourceFormat
+    fileName: string
+    entries: ImportCommitEntryInput[]
+  },
+) {
+  return apiRequest<ImportCommitResponse>('/finance/entries-import/commit', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify(payload),
+  })
+}

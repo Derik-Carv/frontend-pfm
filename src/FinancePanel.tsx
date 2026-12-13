@@ -3,6 +3,7 @@ import { apiRequest, ApiRequestError } from './services/api'
 import { updateMyCompanySettings } from './services/companies'
 import { notifyError, notifySuccess, notifyWarning } from './services/toast'
 import BoletoReminderModal from './BoletoReminderModal'
+import FinanceImportModal from './FinanceImportModal'
 import { TabGuideButton } from './TabGuideModal'
 import {
   cancelFinancialEntry,
@@ -303,6 +304,7 @@ export default function FinancePanel({
   const [reversingSettlement, setReversingSettlement] = useState<FinancialSettlement | null>(null)
   const [cancellingEntry, setCancellingEntry] = useState<FinancialEntry | null>(null)
   const [reminderModalEntry, setReminderModalEntry] = useState<FinancialEntry | null>(null)
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false)
 
   // Form fields - Account
   const [accName, setAccName] = useState('')
@@ -1800,6 +1802,13 @@ export default function FinancePanel({
                   type="button"
                 >
                   Exportar CSV
+                </button>
+                <button
+                  className="fin-btn"
+                  onClick={() => setIsImportModalOpen(true)}
+                  type="button"
+                >
+                  Importar Planilha
                 </button>
               </div>
             )}
@@ -3371,6 +3380,22 @@ export default function FinancePanel({
             setEntries((prev) =>
               prev.map((item) => (item.id === updated.id ? updated : item)),
             )
+          }}
+          onLogout={onLogout}
+          token={token}
+        />
+      )}
+
+      {isImportModalOpen && (
+        <FinanceImportModal
+          categories={categories}
+          costCenters={costCenters}
+          counterparties={counterparties}
+          isPersonal={isPersonal}
+          onClose={() => setIsImportModalOpen(false)}
+          onImported={async () => {
+            reportsDirtyRef.current = true
+            await loadEntries()
           }}
           onLogout={onLogout}
           token={token}
