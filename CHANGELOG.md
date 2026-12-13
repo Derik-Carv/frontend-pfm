@@ -2,6 +2,19 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.21.0] - 2026-12-13
+
+- **Nova aba Comprovantes (`src/ReceiptsPanel.tsx`, `src/ReceiptsPanel.css`, `src/services/receipts.ts`, `src/utils/imageCompress.ts`):**
+  - Upload mobile/desktop de recibos de despesas (Combustível, Refeições, Transporte, Hospedagem, Materiais, Manutenção e Outros) com compressão automática até `1600px` e remoção de metadados EXIF/GPS no navegador, filtros rápidos, download de Pacote ZIP/CSV e conversão em 1 clique para Contas a Pagar.
+- **Boletos PDF, Régua de Cobrança & Parcelas Retroativas (`src/BoletoReminderModal.tsx`, `src/FinancePanel.tsx`, `src/services/finance.ts`):**
+  - Modal dedicado para anexar PDF do boleto, informar linha digitável, gerenciar lembretes automáticos (`D-20` até dias vencidos), disparar envio manual imediato e consultar histórico; assistente interativo no lançamento parcelado para pré-quitar parcelas anteriores à data de criação (inclusive com juros/atraso).
+- **SMTP próprio separado para Notas Fiscais vs Cobranças (`src/CompanyManagementPanel.tsx`, `src/CompanyManagementPanel.css`, `src/services/companies.ts`):**
+  - Seletor em 2 abas (**Notas Fiscais / Geral** e **Cobranças & Boletos (Opcional)**) permitindo cadastrar remetente dedicado de cobrança com fallback automático.
+- **Apresentação & Guias atualizados (`src/PlatformPresentation.tsx`, `src/data/tabGuides.ts`):**
+  - Atualização completa da landing **Conheça o PFM** (5ª aba demo para Comprovantes & Prestação, RBAC atualizado, 9 cards de recursos, roadmap `Etapas 1, 1.5 e 2A`) e de todos os 9 guias interativos das abas (incluindo Slide 5 no Financeiro).
+- **Revisão de UI/UX mobile & redimensionamento (`FinancePanel.css`, `ReceiptsPanel.css`, `Dashboard.tsx`, `Dashboard.css`, `Management.css`, `CompanyManagementPanel.css`, `PlatformPresentation.css`):**
+  - Correção de especificidade de `<input type="file">` oculto nos modais de boleto e comprovante, ajuste da barra de navegação superior em `768px` e auto-centralização no mobile, empilhamento de cabeçalhos abaixo de `1100px`, checkbox touch (`18x18px`), topbar não sticky em mobile na apresentação e atualização do cache PWA para `pfm-shell-v0.21.0`.
+
 ## [0.20.1] - 2026-12-10
 
 - **Suporte a chave de acesso alfanumérica (DANFSe v2.0) no upload de NF (`src/services/nfPdf.ts`, `src/NfPanel.tsx`):**

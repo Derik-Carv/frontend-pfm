@@ -129,11 +129,52 @@ export interface FinancialEntry {
   isIntercompany: boolean
   counterpartyCompanyId: string | null
   createdBy: string
+  hasBoleto: boolean
+  boletoOriginalName: string | null
+  boletoDigitableLine: string | null
+  autoReminderEnabled: boolean
+  reminderEmail: string | null
+  reminderPausedAt: string | null
+  reminderPostDueDays: number[]
+  reminderLastSentAt: string | null
+  reminderLastStage: string | null
   cancelledBy: string | null
   cancelledAt: string | null
   cancelReason: string | null
   createdAt: string
   updatedAt: string
+}
+
+export interface ReminderLogItem {
+  id: string
+  entryId: string
+  stage: string
+  recipientMasked: string
+  messageId: string | null
+  transportUsed: 'company_smtp' | 'platform_smtp'
+  status: 'sent' | 'failed'
+  errorCode: string | null
+  sentAt: string
+}
+
+export interface EntryRemindersResponse {
+  message: string
+  autoReminderEnabled: boolean
+  reminderEmail: string | null
+  reminderPausedAt: string | null
+  reminderPostDueDays: number[]
+  nextStage: string | null
+  daysUntilNext: number | null
+  logs: ReminderLogItem[]
+}
+
+export interface SendReminderNowResponse {
+  message: string
+  stage: string
+  skipped: boolean
+  transportUsed?: 'company_smtp' | 'platform_smtp'
+  recipientMasked?: string
+  messageId?: string | null
 }
 
 export interface CashflowSeriesItem {
@@ -396,6 +437,14 @@ export function getFinancialEntryDetail(token: string, id: string) {
   })
 }
 
+export interface PreSettledInstallmentInput {
+  installmentNumber: number
+  paidLate: boolean
+  settledAt?: string
+  interestCents: number
+  fineCents: number
+}
+
 export function createFinancialEntry(
   token: string,
   idempotencyKey: string,
@@ -418,6 +467,12 @@ export function createFinancialEntry(
     fineCents: number
     totalInstallments: number
     installmentDueDay?: number | null
+    preSettlement?: {
+      affectAccountBalance: boolean
+      accountId?: string | null
+      paymentMethod?: PaymentMethod
+      installments: PreSettledInstallmentInput[]
+    }
   },
 ) {
   return apiRequest<{ message: string; entries: FinancialEntry[]; warnings?: string[] }>(
@@ -571,4 +626,108 @@ export async function downloadEntriesCsv(
   anchor.click()
   anchor.remove()
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+export function uploadEntryBoleto(
+  token: string,
+  entryId: string,
+  input: { file?: File | null; digitableLine?: string | null },
+) {
+  const form = new FormData()
+  if (input.file) {
+    form.append('file', input.file)
+  }
+  if (input.digitableLine !== undefined) {
+    form.append('digitableLine', input.digitableLine ?? '')
+  }
+  return apiRequest<{ message: string; entry: FinancialEntry }>(
+    `/finance/entries/${entryId}/boleto`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    },
+  )
+}
+
+export async function fetchEntryBoletoBlobUrl(
+  token: string,
+  entryId: string,
+): Promise<{ blobUrl: string }> {
+  const response = await apiFileRequest(`/finance/entries/${entryId}/boleto`, token)
+  const buffer = await response.arrayBuffer()
+  const blob = new Blob([buffer], { type: 'application/pdf' })
+  return { blobUrl: URL.createObjectURL(blob) }
+}
+
+export async function downloadEntryBoleto(
+  token: string,
+  entryId: string,
+  filename?: string | null,
+) {
+  const response = await apiFileRequest(
+    `/finance/entries/${entryId}/boleto?download=true`,
+    token,
+  )
+  const buffer = await response.arrayBuffer()
+  const blob = new Blob([buffer], { type: 'application/pdf' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename || `boleto-${entryId}.pdf`
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+export function deleteEntryBoleto(token: string, entryId: string) {
+  return apiRequest<{ message: string; entry: FinancialEntry }>(
+    `/finance/entries/${entryId}/boleto`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  )
+}
+
+export function updateEntryReminder(
+  token: string,
+  entryId: string,
+  payload: {
+    autoReminderEnabled?: boolean
+    reminderEmail?: string | null
+    paused?: boolean
+    postDueDays?: number[]
+  },
+) {
+  return apiRequest<{ message: string; entry: FinancialEntry }>(
+    `/finance/entries/${entryId}/reminder`,
+    {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    },
+  )
+}
+
+export function listEntryReminders(token: string, entryId: string) {
+  return apiRequest<EntryRemindersResponse>(`/finance/entries/${entryId}/reminders`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+}
+
+export function sendEntryReminderNow(
+  token: string,
+  entryId: string,
+  payload: { stage?: string; force?: boolean } = {},
+) {
+  return apiRequest<SendReminderNowResponse>(
+    `/finance/entries/${entryId}/reminders/send-now`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    },
+  )
 }

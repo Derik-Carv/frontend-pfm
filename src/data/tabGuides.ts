@@ -4,6 +4,7 @@ export type TabGuideId =
   | 'clients'
   | 'nf'
   | 'finance'
+  | 'receipts'
   | 'company'
   | 'privacy'
   | 'admin'
@@ -86,11 +87,11 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
         howToUse: [
           'Clique em qualquer linha da tabela analítica ou no nome de um cliente para abrir o detalhamento completo.',
           'Ajuste a quantidade de itens por página conforme sua tela.',
-          'Para cadastrar ou editar registros, utilize as abas operacionais Serviços ou Clientes.',
+          'Para cadastrar ou editar registros, utilize as abas Serviços, Clientes, Financeiro, Comprovantes ou Notas Fiscais.',
         ],
         benefits: [
           'Segurança operacional para gestores e observadores consultarem dados livremente.',
-          'Visão consolidada de Matriz e Filiais ao alternar o seletor de unidade no topo.',
+          'Visão consolidada ou isolada por CNPJ (Matriz e Filiais) ou conta pessoal (CPF) pelo seletor no topo.',
         ],
       },
     ],
@@ -148,13 +149,13 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
         title: 'Conectado ao Financeiro e Notas Fiscais',
         summary: 'Cada serviço cadastrado serve de base direta para faturamento, cobrança e emissão fiscal.',
         tools: [
-          'Geração de títulos a receber a partir de serviços no Financeiro',
-          'Vinculação direta em Notas Fiscais (PDF)',
-          'Separação automática por unidade (Matriz e Filiais)',
+          'Geração de títulos a receber (com opção de boleto e cobrança automática) no Financeiro',
+          'Vinculação direta em Notas Fiscais (NF-e e NFS-e em PDF)',
+          'Separação automática por unidade (Matriz, Filiais ou Uso Pessoal CPF)',
         ],
         howToUse: [
           'Mantenha o valor e o cliente do serviço sempre atualizados nesta aba.',
-          'Na aba Financeiro, use "Gerar de Serviço" para criar o título a receber automaticamente.',
+          'Na aba Financeiro, use "Gerar de Serviço" para criar o título a receber e, se desejar, anexar boleto com cobrança automática.',
           'Na aba Notas Fiscais, vincule a NF ao serviço correspondente no momento do upload.',
         ],
         benefits: [
@@ -177,14 +178,14 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
         title: 'Cadastro Unificado com Máscara Automática',
         summary: 'Cadastre pessoas físicas e jurídicas com validação de duplicidade e formatação em tempo real.',
         tools: [
-          'Botão "+ Novo cliente" com Razão Social, Nome Fantasia, CPF e CNPJ',
+          'Botão "+ Novo cliente" com Razão Social, Nome Fantasia, E-mail e CPF/CNPJ',
           'Auto-formatação progressiva de CPF e CNPJ durante digitação ou colagem',
           'Validação automática de duplicidade pelo servidor',
         ],
         howToUse: [
-          'Clique em "+ Novo cliente" e preencha Razão Social e Nome Fantasia.',
+          'Clique em "+ Novo cliente" e preencha Razão Social, Nome Fantasia e o e-mail de contato/cobrança.',
           'Digite ou cole apenas os números de CPF ou CNPJ — a máscara é aplicada automaticamente.',
-          'Salve para disponibilizar o cliente imediatamente em Serviços, NFs e Financeiro.',
+          'Salve para disponibilizar o cliente em Serviços, Notas Fiscais e lembretes automáticos de boletos.',
         ],
         benefits: [
           'Reduz erros de digitação de documentos fiscais.',
@@ -208,7 +209,7 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
         ],
         benefits: [
           'Leitura limpa mesmo em telas pequenas de celular.',
-          'Agilidade na conferência de documentos antes de emitir notas ou cobranças.',
+          'Agilidade na conferência de documentos e e-mail antes de emitir notas ou ativar cobranças.',
         ],
       },
       {
@@ -246,17 +247,17 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
         title: 'Importação de NF com Leitura Automática de PDF',
         summary: 'Envie o PDF da nota fiscal e deixe o PFM preencher os campos principais automaticamente.',
         tools: [
-          'Leitor local de PDF (extrai Número, Chave de Acesso, Emissão e Valor)',
-          'Indicadores de confiança (alta, média ou baixa) para revisão humana',
-          'Validação de formato PDF, chave de 44/50 dígitos e vínculo com Cliente/Serviço',
+          'Leitor local de PDF para NF-e (44 dígitos) e NFS-e Padrão Nacional (50 dígitos)',
+          'Extração automática de Número, Chave de Acesso, Emissão e Valor com indicadores de confiança',
+          'Validação de formato PDF, assinatura e vínculo com Cliente/Serviço',
         ],
         howToUse: [
-          'Clique em "Upload de NF" e selecione o arquivo PDF da nota fiscal.',
+          'Clique em "Upload de NF" e selecione o arquivo PDF da NF-e ou NFS-e.',
           'Confira os campos preenchidos automaticamente e selecione o Tipo de NF, Cliente e Serviço.',
           'Clique em salvar para validar e armazenar o PDF vinculado ao registro.',
         ],
         benefits: [
-          'Economiza tempo eliminando digitação manual de chaves de 44 dígitos.',
+          'Economiza tempo eliminando digitação manual de chaves de 44 ou 50 dígitos.',
           'Processamento local no navegador com validação rigorosa de integridade.',
         ],
       },
@@ -286,13 +287,13 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
         title: 'Envio por E-mail Anti-Phishing & Desativação',
         summary: 'Dispare a nota fiscal por e-mail com segurança e registre desativações com justificativa.',
         tools: [
-          'Envio de NF por e-mail com PDF anexado e resumo fiscal verificado',
-          'Inclusão automática de Contato e PIX configurados em Minha Empresa',
-          'Desativação com motivo obrigatório e opção de reativação auditável',
+          'Envio de NF por e-mail com texto-base fixo anti-phishing, PDF anexado e resumo fiscal',
+          'Inclusão automática de Contato e PIX verificado (Razão Social/CNPJ da unidade)',
+          'Uso exclusivo do SMTP de Notas Fiscais / Geral configurado em Minha Empresa (ou padrão PFM) + desativação auditável',
         ],
         howToUse: [
           'Expanda uma nota com PDF anexado e clique em "Enviar por e-mail".',
-          'Informe o e-mail de destino — os dados de favorecido/PIX vêm verificados da sua empresa.',
+          'Informe o e-mail de destino — os dados de favorecido/PIX vêm verificados e o disparo sai pelo seu SMTP de NF (ou PFM).',
           'Se precisar desativar uma nota, informe o motivo obrigatório para manter a trilha de auditoria.',
         ],
         benefits: [
@@ -306,8 +307,8 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
   finance: {
     id: 'finance',
     tabLabel: 'Financeiro',
-    eyebrow: 'GUIA DA ABA · REGIME DE CAIXA E LIQUIDEZ',
-    subtitle: 'Controle fluxo de caixa, contas a pagar/receber com filtros avançados, baixas imutáveis e bancos.',
+    eyebrow: 'GUIA DA ABA · REGIME DE CAIXA E COBRANÇAS',
+    subtitle: 'Controle fluxo de caixa, parcelas retroativas, boletos com cobrança automática, baixas imutáveis e bancos.',
     slides: [
       {
         badge: 'Slide 1 · Caixa & Aging',
@@ -350,22 +351,22 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
         ],
       },
       {
-        badge: 'Slide 3 · Lançamentos & CSV',
+        badge: 'Slide 3 · Lançamentos & Retroativas',
         icon: '🧾',
-        title: 'Novo Título, Parcelamento, Serviços & CSV',
-        summary: 'Lance contas avulsas ou parceladas, puxe valores direto de serviços e exporte relatórios.',
+        title: 'Novo Título, Parcelas Retroativas & CSV',
+        summary: 'Lance contas parceladas (com acerto inteligente de parcelas passadas), puxe serviços e exporte CSV.',
         tools: [
           '"+ Novo Título" com parcelamento automático e criação rápida de Centro de Custo',
-          '"Gerar de Serviço" para transformar serviços prestados em contas a receber',
-          '"Exportar CSV" respeitando tipo e período de vencimento selecionados',
+          'Assistente automático para parcelas anteriores à data de criação (permite marcar como já quitadas e informar juros/atraso)',
+          '"Gerar de Serviço" e "Exportar CSV" respeitando tipo e período selecionados',
         ],
         howToUse: [
-          'Use "+ Novo Título" para lançar despesas ou receitas (avulsas ou em parcelas mensais).',
-          'Use "Gerar de Serviço" para vincular um serviço já cadastrado sem redigitar valores.',
-          'Clique em "Exportar CSV" para baixar a planilha pronta para contabilidade ou BI externo.',
+          'Use "+ Novo Título" para lançar despesas ou receitas (avulsas ou parceladas com dia fixo).',
+          'Se alguma parcela tiver vencimento passado, informe no diálogo se já foi paga (no prazo ou com juros) para deixar em aberto só o que vence para frente.',
+          'Use "Gerar de Serviço" para vincular um serviço ou "Exportar CSV" para baixar a planilha.',
         ],
         benefits: [
-          'Menos trabalho manual em despesas recorrentes e parcelamentos.',
+          'Evita cobranças indevidas ou saldo errado ao cadastrar carnês/contratos já em andamento.',
           'Integração direta entre operação comercial e contas a receber.',
         ],
       },
@@ -389,6 +390,26 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
           'Saldos bancários sempre sincronizados com as movimentações reais.',
         ],
       },
+      {
+        badge: 'Slide 5 · Boletos & Cobrança',
+        icon: '📩',
+        title: 'Boletos PDF & Régua Automática de Cobrança',
+        summary: 'Anexe o boleto em PDF e deixe o PFM lembrar o cliente automaticamente até a confirmação do pagamento.',
+        tools: [
+          'Botão "Boleto / Cobrança" em títulos a receber para anexar PDF do boleto e linha digitável',
+          'Disparos automáticos faltando 20, 10, 5, 3, 2, 1 dia, no vencimento e durante dias vencidos',
+          'Envio pelo SMTP de Cobranças (com fallback), disparo manual imediato e log completo de envios',
+        ],
+        howToUse: [
+          'Em um título a receber em aberto, clique em "Boleto / Cobrança" e envie o PDF do boleto.',
+          'Informe o e-mail de destino, revise a régua de dias ativa e clique em salvar (ou use "Enviar agora" para testar).',
+          'Quando registrar a baixa total do título em Pagamentos, a régua é encerrada automaticamente.',
+        ],
+        benefits: [
+          'Reduz esquecimentos e inadimplência sem precisar cobrar cliente por cliente no WhatsApp.',
+          'Zero risco de enviar cobrança após pago, pois a baixa encerra os disparos automáticos.',
+        ],
+      },
     ],
   },
 
@@ -396,7 +417,7 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
     id: 'company',
     tabLabel: 'Minha Empresa',
     eyebrow: 'GUIA DA ABA · ADMINISTRAÇÃO DA EMPRESA',
-    subtitle: 'Gerencie filiais, equipe com perfis RBAC, dados de contato/PIX e servidor SMTP opcional.',
+    subtitle: 'Gerencie filiais, equipe com perfis RBAC, dados de contato/PIX e SMTP próprio separado (NF vs Cobranças).',
     slides: [
       {
         badge: 'Slide 1 · Unidades',
@@ -439,23 +460,23 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
         ],
       },
       {
-        badge: 'Slide 3 · PIX & SMTP',
+        badge: 'Slide 3 · PIX & SMTP Separados',
         icon: '💳',
-        title: 'Dados de Contato, PIX Verificado & SMTP Próprio',
-        summary: 'Personalize os e-mails de Nota Fiscal com seus dados oficiais de contato, PIX e envio próprio.',
+        title: 'Contato, PIX Verificado & SMTP Separado (NF vs Cobranças)',
+        summary: 'Configure seu PIX oficial e cadastre SMTP independente para Notas Fiscais e para Cobranças & Boletos.',
         tools: [
           'Card de Contato & PIX (E-mail Reply-To, Telefone, Chave PIX e Banco opcional)',
-          'Envio SMTP corporativo opcional (Gmail, Outlook, Zoho, Locaweb, etc.) com Senha de Aplicativo',
-          'Botão de teste de conexão SMTP e alternância de códigos manuais no Financeiro',
+          'Duas abas SMTP independentes: "Notas Fiscais / Geral" e "Cobranças & Boletos (Opcional)"',
+          'Criptografia AES-256-GCM (chave fora do banco), fallback automático (Cobranças → NF/Geral → PFM) e teste de envio por aba',
         ],
         howToUse: [
-          'Preencha seus dados de Contato e PIX para que apareçam automaticamente nos e-mails de NF.',
-          'Se desejar enviar e-mails pelo seu próprio domínio, selecione o provedor SMTP e informe a Senha de Aplicativo.',
-          'Use "Testar conexão SMTP" para validar o envio antes de disparar notas aos clientes.',
+          'Preencha Contato e PIX para que apareçam automaticamente com os dados verificados nos e-mails.',
+          'No card "E-mail Próprio de Envio", configure o remetente de Notas Fiscais e, se usar outro e-mail para boletos, preencha a aba "Cobranças & Boletos (Opcional)".',
+          'Confirme sua senha do PFM + termo LGPD, salve, valide com "Testar conexão" ou revogue a credencial a qualquer momento.',
         ],
         benefits: [
-          'Aumenta a taxa de pagamento com chave PIX confiável e dados verificados.',
-          'Reforça a identidade da sua marca e protege clientes contra phishing.',
+          'Separa a caixa fiscal da caixa de cobrança financeira com fallback automático se uma não estiver configurada.',
+          'Reforça a credibilidade da sua marca com proteção anti-phishing e conformidade LGPD.',
         ],
       },
     ],
@@ -474,8 +495,8 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
         summary: 'Veja exatamente quais dados pessoais o PFM armazena sobre sua conta e corrija-os quando precisar.',
         tools: [
           'Visualização clara dos dados cadastrais (nome, usuário, e-mail, CPF mascarado)',
-          'Atualização de nome e sobrenome com validação imediata',
-          'Histórico completo de versões aceitas dos Termos de Uso e Política de Privacidade',
+          'Atualização de nome e sobrenome com validação imediata e histórico de aceites LGPD',
+          'Proteções ativas: remoção de EXIF/GPS em fotos de comprovantes e sigilo das senhas SMTP',
         ],
         howToUse: [
           'Revise seus dados no cartão "1. Meus Dados Pessoais".',
@@ -493,9 +514,9 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
         title: 'Exportação JSON & Anonimização Segura',
         summary: 'Baixe uma cópia completa dos seus dados ou solicite anonimização irreversível da conta.',
         tools: [
-          'Exportação em 1 clique no formato aberto JSON (Portabilidade)',
+          'Exportação em 1 clique no formato aberto JSON (Portabilidade, sem expor senhas/segredos)',
           'Fluxo protegido de Anonimização (exige senha atual + digitação literal de ANONIMIZAR)',
-          'Contato direto do Encarregado de Dados (DPO) no rodapé',
+          'Revogação imediata de credenciais SMTP de NF/Cobranças em Minha Empresa e contato do DPO no rodapé',
         ],
         howToUse: [
           'Clique em "Baixar meus dados (JSON)" para fazer download imediato do seu arquivo pessoal.',
@@ -540,10 +561,10 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
         badge: 'Slide 2 · Multi-Tenant',
         icon: '🌐',
         title: 'Gestão em Cascata & Aprovação de Cadastros',
-        summary: 'Administre todas as empresas Matriz, filiais, solicitações de entrada e carteiras de clientes.',
+        summary: 'Administre empresas (CNPJ), filiais, contas pessoais (CPF), solicitações de entrada e carteiras.',
         tools: [
           '"+ Nova Empresa (Mother)" para provisionar novos tenants com admin inicial',
-          'Fila de solicitações pendentes com aprovação ou recusa justificada',
+          'Fila de solicitações pendentes (CNPJ ou Uso Pessoal CPF) com aprovação ou recusa justificada',
           'Visualização em cascata (Matriz → Filiais → Carteira de Clientes) e toggle de status/códigos',
         ],
         howToUse: [
@@ -562,7 +583,7 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
         title: 'Auditoria LGPD, Incidentes & Tabelas Brutas',
         summary: 'Mantenha conformidade regulatória (ANPD) e gerencie registros auxiliares diretamente.',
         tools: [
-          'Logs de auditoria LGPD e botão de limpeza automatizada de retenção',
+          'Logs de auditoria LGPD (incluindo eventos de SMTP e cobranças) e rotina automatizada de retenção',
           'Registro e acompanhamento de Incidentes de Segurança (Res. CD/ANPD nº 15/2024)',
           'Modo "Tabelas Brutas" para criar e editar recursos de apoio sem JSON manual',
         ],
@@ -574,6 +595,74 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
         benefits: [
           'Documentação pronta para auditorias de conformidade e segurança da informação.',
           'Manutenção ágil de tabelas auxiliares com validação de campos e máscaras automáticas.',
+        ],
+      },
+    ],
+  },
+
+  receipts: {
+    id: 'receipts',
+    tabLabel: 'Comprovantes',
+    eyebrow: 'GUIA DA ABA · PRESTAÇÃO DE CONTAS',
+    subtitle: 'Guarde recibos de combustível, refeições e despesas do dia a dia com foto ou PDF e preste contas em segundos.',
+    slides: [
+      {
+        badge: 'Slide 1 · Captura Rápida',
+        icon: '📸',
+        title: 'Registre Cupons e Recibos no Celular ou Desktop',
+        summary: 'Envie fotos da câmera/galeria ou PDFs sem poluir os lançamentos bancários do Financeiro.',
+        tools: [
+          'Botão "+ Novo Comprovante" para Combustível, Refeições, Transporte, Hospedagem, Materiais, Manutenção e Outros',
+          'Otimização automática da foto no navegador (reduz para máx. 1600 px e remove metadados EXIF/GPS de localização)',
+          'Status (Avulso, Pendente de prestação, Prestado / Lançado) e preview seguro com cabeçalho no-store',
+        ],
+        howToUse: [
+          'Clique em "+ Novo Comprovante", escolha a categoria e tire ou selecione a foto/PDF da nota.',
+          'Preencha título, estabelecimento, valor, data e status (Avulso ou Pendente de prestação).',
+          'Consulte ou baixe o anexo a qualquer momento clicando em "Ver anexo".',
+        ],
+        benefits: [
+          'Fim das notas fiscais amassadas ou perdidas no bolso ou WhatsApp.',
+          'Privacidade LGPD garantida com remoção automática de geolocalização das fotos.',
+        ],
+      },
+      {
+        badge: 'Slide 2 · Prestação & Reembolso',
+        icon: '📦',
+        title: 'Filtros, Exportação CSV e Pacote ZIP Completo',
+        summary: 'Feche o mês ou uma viagem com todos os recibos organizados por período, status e centro de custo.',
+        tools: [
+          'Filtros por período, categoria, status de prestação e busca por estabelecimento',
+          'Exportação "CSV" sanitizado para planilhas (Excel/Sheets)',
+          'Pacote "ZIP Prestação" contendo planilha resumo + todos os arquivos originais anexados',
+        ],
+        howToUse: [
+          'Aplique os filtros de data e categoria ou selecione apenas itens "Pendente de prestação".',
+          'Clique em "Exportar CSV" ou "Pacote ZIP" para baixar tudo pronto para envio ao financeiro/contabilidade.',
+        ],
+        benefits: [
+          'Colaboradores enxergam exclusivamente os próprios comprovantes; gestores acompanham a equipe.',
+          'Fechamento de viagens e reembolsos em poucos cliques.',
+        ],
+      },
+      {
+        badge: 'Slide 3 · Contas a Pagar',
+        icon: '💸',
+        title: 'Conversão em 1 Clique para o Financeiro',
+        summary: 'Administradores e Financeiro podem transformar qualquer comprovante aprovado em um título a pagar.',
+        tools: [
+          'Ação "Lançar no Financeiro" disponível para Admin da Empresa e perfil Financeiro',
+          'Escolha de categoria contábil, centro de custo e data de vencimento do reembolso/pagamento',
+          'Atualização automática do comprovante para "Prestado / Lançado" com vínculo permanente ao título',
+        ],
+        howToUse: [
+          'No card do comprovante pendente, clique em "Lançar no Financeiro".',
+          'Selecione a categoria de despesa e o vencimento e confirme.',
+          'O título aparece imediatamente na aba Financeiro → Lançamentos pronto para baixa.',
+        ],
+        benefits: [
+          'Mantém o Contas a Pagar limpo apenas com despesas aprovadas e conferidas.',
+          'Evita lançamentos em duplicidade graças ao vínculo direto com o ID do título.',
         ],
       },
     ],

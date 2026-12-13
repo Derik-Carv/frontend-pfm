@@ -46,6 +46,10 @@ export type Company = {
   smtpUser?: string | null
   smtpConfigured?: boolean
   smtpUpdatedAt?: string | null
+  billingSmtpProvider?: SmtpProviderId | null
+  billingSmtpUser?: string | null
+  billingSmtpConfigured?: boolean
+  billingSmtpUpdatedAt?: string | null
   motherId?: string | null
   active: boolean
 }
@@ -112,7 +116,10 @@ export async function updateMyCompanySettings(
   })
 }
 
+export type SmtpPurpose = 'default' | 'billing'
+
 export type UpdateCompanySmtpPayload = {
+  purpose?: SmtpPurpose
   provider: SmtpProviderId
   smtpUser: string
   smtpPassword: string
@@ -133,8 +140,9 @@ export async function saveCompanySmtp(
 
 export async function testCompanySmtp(
   token: string,
-): Promise<{ message: string; provider: SmtpProviderId; smtpUser: string }> {
-  return apiRequest('/companies/me/smtp/test', {
+  purpose: SmtpPurpose = 'default',
+): Promise<{ message: string; purpose?: SmtpPurpose; provider: SmtpProviderId; smtpUser: string }> {
+  return apiRequest(`/companies/me/smtp/test?purpose=${encodeURIComponent(purpose)}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
   })
@@ -142,8 +150,9 @@ export async function testCompanySmtp(
 
 export async function removeCompanySmtp(
   token: string,
+  purpose: SmtpPurpose = 'default',
 ): Promise<{ message: string; company: Company }> {
-  return apiRequest('/companies/me/smtp', {
+  return apiRequest(`/companies/me/smtp?purpose=${encodeURIComponent(purpose)}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${token}` },
   })

@@ -1125,6 +1125,15 @@
 }
 
 @media (max-width: 640px) {
+  .pres-topbar {
+    position: relative;
+  }
+
+  .pres-topbar-inner {
+    padding: 10px 14px;
+    gap: 10px;
+  }
+
   .pres-nav {
     display: none;
   }

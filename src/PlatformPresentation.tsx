@@ -4,8 +4,9 @@ import { APP_VERSION_LABEL } from './version'
 import './PlatformPresentation.css'
 
 type Theme = 'dark' | 'light'
-type DemoTab = 'finance' | 'bi' | 'nf' | 'governance'
+type DemoTab = 'finance' | 'receipts' | 'bi' | 'nf' | 'governance'
 type FinanceFilter = 'all' | 'receivable' | 'payable' | 'overdue'
+type ReceiptsFilter = 'all' | 'pending' | 'converted'
 type UnitKey = 'consolidated' | 'matriz' | 'filial_01'
 type RoadmapTrack = 'all' | 'finance' | 'accounting'
 
@@ -30,6 +31,17 @@ type DemoFinanceEntry = {
   amount: number
   status: 'paid' | 'pending' | 'partial' | 'overdue'
   settlementNote: string
+}
+
+type DemoReceiptItem = {
+  id: string
+  category: string
+  title: string
+  merchant: string
+  date: string
+  amount: number
+  status: 'pending' | 'converted' | 'standalone'
+  attachmentNote: string
 }
 
 type DemoBiUnitData = {
@@ -93,17 +105,17 @@ const audienceProfiles = [
 ]
 
 const beforeItems = [
-  'Serviços anotados em planilha, notas fiscais em pastas no computador e cobranças no WhatsApp.',
-  'Dificuldade para saber quanto realmente vai entrar e sair do caixa nas próximas semanas.',
-  'Risco de esquecer uma parcela em atraso ou perder o comprovante de pagamento de um cliente.',
-  'Dependência de horas conferindo extratos e procurando PDFs toda vez que o contador pede os documentos do mês.',
+  'Serviços anotados em planilha, notas fiscais em pastas e comprovantes de gasolina/refeição amassados ou perdidos no WhatsApp.',
+  'Dificuldade para saber quanto realmente vai entrar e sair do caixa nas próximas semanas ou cobrar boletos no prazo.',
+  'Risco de esquecer uma parcela em atraso ou ter retrabalho conferindo quem já pagou parcelas anteriores.',
+  'Dependência de horas procurando PDFs e recibos toda vez que o financeiro precisa fechar reembolsos ou enviar documentos ao contador.',
 ]
 
 const afterItems = [
-  'Clientes, serviços, notas fiscais e contas a pagar/receber conectados em um único painel simples.',
-  'Visão imediata do dinheiro em conta, valores a receber, contas a vencer e parcelas atrasadas.',
-  'Lançamento parcelado em segundos: basta informar o valor total, quantas parcelas e o dia fixo do mês.',
-  'Cada pessoa da equipe vê apenas o que precisa, com histórico protegido e organização pronta para o contador.',
+  'Clientes, serviços, notas fiscais (NF-e e NFS-e), boletos, comprovantes e contas a pagar/receber conectados em um único painel.',
+  'Cobrança automática de boletos por e-mail (de 20 dias antes até os dias em atraso), parando automaticamente na baixa do pagamento.',
+  'Aba Comprovantes para guardar fotos/PDFs (sem GPS/EXIF), exportar CSV ou baixar o Pacote ZIP completo e lançar reembolsos em 1 clique.',
+  'Cada pessoa da equipe vê apenas o que precisa, com e-mails próprios separados (Notas Fiscais e Cobranças) e proteção LGPD.',
 ]
 
 const practicalRoutineSteps = [
@@ -116,24 +128,24 @@ const practicalRoutineSteps = [
   },
   {
     step: 'Passo 2 · Nota fiscal anexada',
-    title: 'Você sobe o PDF da nota e o sistema lê os dados',
-    example: 'Ex.: Seleciona o PDF da NF 000002 e os campos são preenchidos na hora.',
+    title: 'Você sobe o PDF da NF-e ou NFS-e e o sistema lê os dados',
+    example: 'Ex.: Seleciona o PDF da NF e número, chave (44 ou 50 dígitos), data e valor são preenchidos na hora.',
     detail:
-      'O arquivo fica guardado com segurança para consultar, baixar ou enviar por e-mail para o cliente com 1 clique.',
+      'O arquivo fica guardado com segurança para consultar, baixar ou enviar por e-mail anti-phishing com PIX verificado.',
   },
   {
-    step: 'Passo 3 · Cobrança parcelada',
-    title: 'O sistema divide as parcelas automaticamente',
-    example: 'Ex.: R$ 6.000,00 em 3 parcelas de R$ 2.000,00 vencendo todo dia 10.',
+    step: 'Passo 3 · Parcelas e Boletos',
+    title: 'O sistema divide as parcelas e cobra os boletos no automático',
+    example: 'Ex.: 3 parcelas de R$ 2.000,00 com boleto PDF anexado e lembretes automáticos (D-20 até vencidos).',
     detail:
-      'Você escolhe se quer informar o valor total ou da parcela, define a área responsável e o dia fixo de vencimento.',
+      'Se alguma parcela for retroativa, o sistema pergunta se já foi quitada (inclusive com juros). Os lembretes saem pelo SMTP de Cobranças configurado.',
   },
   {
-    step: 'Passo 4 · Dinheiro no caixa',
-    title: 'Você registra o pagamento e acompanha o saldo real',
-    example: 'Ex.: Cliente pagou a 1ª parcela? Dê baixa total ou parcial com data e conta.',
+    step: 'Passo 4 · Caixa & Comprovantes',
+    title: 'Você registra baixas e guarda recibos de gastos',
+    example: 'Ex.: Baixa total para a régua de cobrança na hora; comprovante de gasolina vira Pacote ZIP ou Contas a Pagar.',
     detail:
-      'O saldo da conta atualiza automaticamente e o painel mostra quanto entrou, o que falta receber e se há atrasos.',
+      'O saldo atualiza na hora, fotos de recibos têm GPS/EXIF removidos automaticamente e o painel mostra o saldo real.',
   },
 ]
 
@@ -149,7 +161,7 @@ const demoFinanceEntries: DemoFinanceEntry[] = [
     dueDate: '10/12/2026',
     amount: 4850,
     status: 'pending',
-    settlementNote: 'Gerado direto do cadastro de serviços do cliente.',
+    settlementNote: 'Boleto PDF anexado · Régua automática ativa (20, 10, 5, 3, 2 e 1 dia antes + vencidos).',
   },
   {
     id: 'fin-2',
@@ -162,7 +174,7 @@ const demoFinanceEntries: DemoFinanceEntry[] = [
     dueDate: '15/11/2026',
     amount: 7200,
     status: 'overdue',
-    settlementNote: 'Atrasado há 12 dias · sinalizado no resumo para cobrança.',
+    settlementNote: 'Atrasado há 12 dias · Lembrete automático de vencido enviado pelo SMTP de Cobranças.',
   },
   {
     id: 'fin-3',
@@ -202,6 +214,49 @@ const demoFinanceEntries: DemoFinanceEntry[] = [
     amount: 600,
     status: 'partial',
     settlementNote: 'R$ 200,00 já pagos · faltam R$ 400,00 para quitar.',
+  },
+]
+
+const demoReceipts: DemoReceiptItem[] = [
+  {
+    id: 'rec-1',
+    category: 'Combustível',
+    title: 'Abastecimento viagem cliente',
+    merchant: 'Posto Avenida Brasil Ltda',
+    date: '08/12/2026',
+    amount: 245.5,
+    status: 'pending',
+    attachmentNote: 'Foto JPG otimizada (EXIF/GPS removido) · Aguardando fechamento',
+  },
+  {
+    id: 'rec-2',
+    category: 'Refeições',
+    title: 'Almoço em visita técnica',
+    merchant: 'Restaurante Sabor & Grill',
+    date: '06/12/2026',
+    amount: 68.9,
+    status: 'converted',
+    attachmentNote: 'PDF anexado · Lançado no Financeiro em 1 clique',
+  },
+  {
+    id: 'rec-3',
+    category: 'Transporte',
+    title: 'Pedágios e estacionamento',
+    merchant: 'Concessionária Rodovia Sul',
+    date: '05/12/2026',
+    amount: 94.0,
+    status: 'pending',
+    attachmentNote: 'Comprovante salvo no Pacote ZIP de dezembro',
+  },
+  {
+    id: 'rec-4',
+    category: 'Materiais',
+    title: 'Cabos e conectores urgentes',
+    merchant: 'Elétrica Central Materiais',
+    date: '02/12/2026',
+    amount: 312.0,
+    status: 'standalone',
+    attachmentNote: 'Registro avulso arquivado para prestação de contas',
   },
 ]
 
@@ -281,37 +336,55 @@ const activeCapabilities = [
     tag: 'Disponível agora',
     title: 'Contas a Pagar e a Receber',
     description:
-      'Controle o dinheiro que entra e sai com parcelamento automático, escolha do dia fixo de vencimento, áreas da empresa (centros de custo), previsão de caixa, lista de atrasados e exportação em planilha.',
+      'Controle entradas e saídas com parcelamento automático, diálogo inteligente para parcelas retroativas já quitadas (com ou sem juros), centros de custo, previsão de caixa e CSV.',
   },
   {
     tag: 'Disponível agora',
-    title: 'Painel de Resultados do Negócio',
+    title: 'Boletos & Régua Automática de Cobrança',
     description:
-      'Veja o total vendido, valor médio por serviço, o que já foi concluído e o que está pendente em gráficos fáceis de clicar para filtrar por cliente, valor ou data.',
+      'Anexe o boleto em PDF e linha digitável ao título e ative lembretes automáticos por e-mail faltando 20, 10, 5, 3, 2, 1 dia e após o vencimento — parando na hora da baixa.',
   },
   {
     tag: 'Disponível agora',
-    title: 'Notas Fiscais com Leitura de PDF',
+    title: 'Comprovantes & Prestação de Contas',
     description:
-      'Ao selecionar o PDF da nota fiscal, o PFM lê número, chave, data e valor automaticamente para você não precisar digitar tudo, guarda o arquivo e envia por e-mail para o cliente.',
+      'Guarde recibos de combustível, refeições, transporte e hospedagem com foto ou PDF (sem dados de GPS), baixe o Pacote ZIP completo ou lance no Financeiro em 1 clique.',
+  },
+  {
+    tag: 'Disponível agora',
+    title: 'Notas Fiscais (NF-e 44 e NFS-e 50 dígitos)',
+    description:
+      'Ao selecionar o PDF da nota, o PFM lê número, chave (44 ou 50 dígitos), data e valor na hora, guarda o arquivo e envia por e-mail com texto anti-phishing e PIX verificado.',
+  },
+  {
+    tag: 'Disponível agora',
+    title: 'E-mail Próprio Separado (NF vs Cobranças)',
+    description:
+      'Configure um SMTP dedicado para Notas Fiscais e outro opcional só para Cobranças & Boletos, com criptografia AES-256-GCM e fallback automático quando necessário.',
+  },
+  {
+    tag: 'Disponível agora',
+    title: 'Painel de Resultados do Negócio (BI)',
+    description:
+      'Veja o total vendido, valor médio por serviço, serviços concluídos e pendências em gráficos clicáveis para filtrar por cliente, valor, data ou unidade.',
   },
   {
     tag: 'Disponível agora',
     title: 'Cadastro de Clientes e Serviços',
     description:
-      'Organize todos os seus clientes e serviços prestados em listas limpas. Com 1 clique na linha você vê os detalhes completos e transforma o serviço em cobrança no financeiro.',
+      'Organize clientes PF/PJ e serviços prestados em listas limpas. Com 1 clique você confere detalhes completos e gera cobranças diretas no Financeiro.',
   },
   {
     tag: 'Disponível agora',
-    title: 'Matriz e Filiais no Mesmo Acesso',
+    title: 'Matriz, Filiais e Uso Pessoal (CPF)',
     description:
-      'Se a empresa tiver mais de um CNPJ ou filial, os dados ficam separados por unidade, mas quem administra a Matriz consegue enxergar tudo junto quando quiser.',
+      'Use para controle pessoal (CPF) ou para empresa única, Matriz e filiais no mesmo painel — mantendo o isolamento total de dados por unidade.',
   },
   {
     tag: 'Disponível agora',
     title: 'Permissões por Cargo e Privacidade (LGPD)',
     description:
-      'Defina exatamente o que cada funcionário pode fazer (quem lança pagamentos, quem só consulta e quem vê apenas suas próprias tarefas), com registro de segurança e proteção de dados.',
+      'Defina o que cada perfil pode acessar (inclusive quem vê apenas os próprios comprovantes e serviços), com remoção automática de EXIF/GPS e trilha de auditoria.',
   },
 ]
 
@@ -330,23 +403,23 @@ const roadmapPhases: RoadmapPhase[] = [
   {
     track: 'finance',
     trackLabel: 'Financeiro',
-    phase: 'Etapa 1',
+    phase: 'Etapas 1, 1.5 e 2A',
     statusLabel: 'Já funcionando',
     statusTone: 'live',
-    title: 'Controle de Contas, Parcelas e Fluxo de Caixa',
+    title: 'Caixa, Comprovantes & Cobrança Automática de Boletos',
     summary:
-      'Tudo o que a empresa precisa hoje para saber quanto tem em caixa, quanto vai receber, quanto tem para pagar e quem está em atraso.',
+      'Controle completo do caixa, prestação de contas com recibos, leitura de NF-e/NFS-e e cobrança periódica automática de boletos.',
     deliverables: [
-      'Cadastro de contas bancárias, caixas e carteiras digitais com saldo atualizado automaticamente a cada baixa.',
-      'Lançamentos divididos por valor total ou por parcela, com definição obrigatória do dia fixo de vencimento.',
-      'Registro de pagamentos totais ou parciais com juros, multa, desconto e estorno seguro sem apagar o histórico.',
-      'Visão do que já entrou/saiu, previsão futura de caixa, contas vencidas e download em planilha (CSV).',
+      'Contas bancárias, parcelamento com diálogo de parcelas retroativas já quitadas (com juros/multa) e baixas imutáveis.',
+      'Aba Comprovantes com foto/PDF otimizada (sem EXIF/GPS), exportação CSV, Pacote ZIP e lançamento no Financeiro em 1 clique.',
+      'Boletos em PDF + linha digitável com lembretes automáticos (D-20, D-10, D-5, D-3, D-2, D-1 e vencidos) e pausa na baixa.',
+      'SMTP próprio separado e opcional para Notas Fiscais vs Cobranças & Boletos (AES-256-GCM e fallback automático).',
     ],
   },
   {
     track: 'finance',
     trackLabel: 'Financeiro',
-    phase: 'Etapa 2',
+    phase: 'Etapa 2B',
     statusLabel: 'Próxima entrega',
     statusTone: 'next',
     title: 'Importação do Extrato Bancário e Aprovação de Pagamentos',
@@ -461,6 +534,16 @@ const faqItems = [
     answer:
       'Você clica em "Solicitar cadastro", escolhe "Empresa (CNPJ)", preenche os dados da empresa e do responsável, confirma o código enviado no seu e-mail e, assim que aprovado pelo administrador da plataforma, já pode entrar e começar a usar.',
   },
+  {
+    question: 'Posso usar um e-mail da minha empresa para Notas Fiscais e outro separado só para Cobranças?',
+    answer:
+      'Sim. Em Minha Empresa você configura separadamente o SMTP de Notas Fiscais / Geral e, se quiser, um SMTP exclusivo para Cobranças & Boletos. As credenciais são cifradas com AES-256-GCM (chave fora do banco) e você pode testar ou revogar a qualquer momento.',
+  },
+  {
+    question: 'Como funcionam a cobrança automática de boletos e a aba Comprovantes?',
+    answer:
+      'No Financeiro, ao anexar o PDF do boleto em um título a receber, você ativa os lembretes automáticos (20, 10, 5, 3, 2, 1 dia antes e dias vencidos) que param sozinhos após a baixa. Já na aba Comprovantes, a equipe registra despesas de gasolina, refeições e viagens com foto ou PDF para gerar Pacotes ZIP ou lançar reembolsos no Contas a Pagar.',
+  },
 ]
 
 function PlatformPresentation({
@@ -473,6 +556,7 @@ function PlatformPresentation({
 }: PlatformPresentationProps) {
   const [activeTab, setActiveTab] = useState<DemoTab>('finance')
   const [financeFilter, setFinanceFilter] = useState<FinanceFilter>('all')
+  const [receiptsFilter, setReceiptsFilter] = useState<ReceiptsFilter>('all')
   const [selectedUnit, setSelectedUnit] = useState<UnitKey>('consolidated')
   const [expandedNfId, setExpandedNfId] = useState<string | null>('nf-002')
   const [roadmapTrack, setRoadmapTrack] = useState<RoadmapTrack>('all')
@@ -482,6 +566,11 @@ function PlatformPresentation({
     if (financeFilter === 'all') return true
     if (financeFilter === 'overdue') return item.status === 'overdue'
     return item.type === financeFilter
+  })
+
+  const filteredReceipts = demoReceipts.filter((item) => {
+    if (receiptsFilter === 'all') return true
+    return item.status === receiptsFilter
   })
 
   const currentBiData = demoBiByUnit[selectedUnit]
@@ -544,8 +633,9 @@ function PlatformPresentation({
             <h1>Organize clientes, notas fiscais e o dinheiro da empresa sem depender de planilhas.</h1>
             <p className="pres-hero-lead">
               Mesmo que você não seja da área financeira ou contábil, o <strong>PFM</strong> mostra
-              com clareza quanto tem em caixa, quem precisa pagar você, quais contas vencem nos
-              próximos dias e onde estão as notas fiscais da sua empresa.
+              com clareza quanto tem em caixa, envia cobranças automáticas de boletos, organiza
+              comprovantes de despesas e centraliza suas notas fiscais (NF-e e NFS-e) em um só
+              lugar.
             </p>
 
             <div className="pres-hero-actions">
@@ -562,10 +652,10 @@ function PlatformPresentation({
             </div>
 
             <div className="pres-hero-badges" aria-label="Benefícios principais">
-              <span>Sem complicação contábil</span>
-              <span>Leitura automática de PDF da nota</span>
-              <span>Parcelamento com dia fixo</span>
-              <span>Funciona para 1 empresa ou várias filiais</span>
+              <span>Leitura automática de NF-e e NFS-e</span>
+              <span>Cobrança automática de boletos</span>
+              <span>Comprovantes &amp; prestação de contas</span>
+              <span>1 empresa, filiais ou uso pessoal (CPF)</span>
             </div>
           </div>
 
@@ -581,16 +671,16 @@ function PlatformPresentation({
                 <span>Serviços prestados, status de entrega e histórico de faturamento organizados.</span>
               </li>
               <li>
-                <strong>2. Notas fiscais fáceis de achar e enviar</strong>
-                <span>Você sobe o PDF, o sistema lê os dados e envia por e-mail quando precisar.</span>
+                <strong>2. Notas fiscais com leitura de PDF e envio seguro</strong>
+                <span>Suporta NF-e (44 dígitos) e NFS-e Nacional (50 dígitos), texto anti-phishing, PIX verificado e SMTP próprio.</span>
               </li>
               <li>
-                <strong>3. Controle claro do que entra e sai (Ativo hoje)</strong>
-                <span>Contas a pagar/receber, parcelas automáticas, saldo real e alertas de atraso.</span>
+                <strong>3. Caixa, boletos automáticos e comprovantes (Ativo hoje)</strong>
+                <span>Parcelas (inclusive retroativas), boletos PDF com régua de cobrança e recibos com Pacote ZIP.</span>
               </li>
               <li>
-                <strong>4. Integração com banco e contador (Próximas fases)</strong>
-                <span>Importação de extrato bancário e pacote mensal pronto para enviar ao contador.</span>
+                <strong>4. Extrato bancário e pacote do contador (Próximas fases)</strong>
+                <span>Importação de extrato OFX/CSV, dupla conferência de pagamentos e envio mensal ao contador.</span>
               </li>
             </ol>
           </aside>
@@ -687,7 +777,16 @@ function PlatformPresentation({
               role="tab"
               type="button"
             >
-              1. Contas e Caixa
+              1. Contas, Boletos &amp; Caixa
+            </button>
+            <button
+              aria-selected={activeTab === 'receipts'}
+              className={activeTab === 'receipts' ? 'is-active' : ''}
+              onClick={() => setActiveTab('receipts')}
+              role="tab"
+              type="button"
+            >
+              2. Comprovantes &amp; Prestação
             </button>
             <button
               aria-selected={activeTab === 'bi'}
@@ -696,7 +795,7 @@ function PlatformPresentation({
               role="tab"
               type="button"
             >
-              2. Resumo do Negócio
+              3. Resumo do Negócio
             </button>
             <button
               aria-selected={activeTab === 'nf'}
@@ -705,7 +804,7 @@ function PlatformPresentation({
               role="tab"
               type="button"
             >
-              3. Notas Fiscais (PDF)
+              4. Notas Fiscais (PDF)
             </button>
             <button
               aria-selected={activeTab === 'governance'}
@@ -714,7 +813,7 @@ function PlatformPresentation({
               role="tab"
               type="button"
             >
-              4. Equipe e Segurança
+              5. Equipe, SMTP &amp; Segurança
             </button>
           </div>
 
@@ -846,6 +945,113 @@ function PlatformPresentation({
               </div>
             )}
 
+            {activeTab === 'receipts' && (
+              <div className="pres-demo-pane">
+                <div className="pres-pane-toolbar">
+                  <div>
+                    <h3>Comprovantes de Despesas &amp; Prestação de Contas</h3>
+                    <p>
+                      Guarde cupons de gasolina, refeições e viagens com foto ou PDF, baixe o Pacote
+                      ZIP do mês e converta reembolsos aprovados para o Contas a Pagar em 1 clique.
+                    </p>
+                  </div>
+                  <div className="pres-chip-group" role="group" aria-label="Filtrar comprovantes de demonstração">
+                    <button
+                      aria-pressed={receiptsFilter === 'all'}
+                      onClick={() => setReceiptsFilter('all')}
+                      type="button"
+                    >
+                      Mostrar tudo (4)
+                    </button>
+                    <button
+                      aria-pressed={receiptsFilter === 'pending'}
+                      onClick={() => setReceiptsFilter('pending')}
+                      type="button"
+                    >
+                      Pendente prestação
+                    </button>
+                    <button
+                      aria-pressed={receiptsFilter === 'converted'}
+                      onClick={() => setReceiptsFilter('converted')}
+                      type="button"
+                    >
+                      Lançado no Financeiro
+                    </button>
+                  </div>
+                </div>
+
+                <div className="pres-kpi-grid">
+                  <article className="pres-kpi-card">
+                    <span>Total no Período</span>
+                    <strong>{formatMoney(720.4)}</strong>
+                    <small>4 comprovantes armazenados</small>
+                  </article>
+                  <article className="pres-kpi-card is-alert">
+                    <span>Pendentes de Reembolso</span>
+                    <strong>{formatMoney(339.5)}</strong>
+                    <small>2 itens aguardando prestação</small>
+                  </article>
+                  <article className="pres-kpi-card">
+                    <span>Lançados no Financeiro</span>
+                    <strong>{formatMoney(68.9)}</strong>
+                    <small>Convertidos direto em Contas a Pagar</small>
+                  </article>
+                  <article className="pres-kpi-card">
+                    <span>Privacidade &amp; Pacote</span>
+                    <strong>ZIP + CSV</strong>
+                    <small>EXIF/GPS removido das fotos</small>
+                  </article>
+                </div>
+
+                <div className="pres-table-wrap">
+                  <table className="pres-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Categoria</th>
+                        <th scope="col">Despesa &amp; Estabelecimento</th>
+                        <th scope="col">Data</th>
+                        <th scope="col">Valor</th>
+                        <th scope="col">Situação</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredReceipts.map((item) => (
+                        <tr key={item.id}>
+                          <td>
+                            <span className="pres-badge is-neutral">{item.category}</span>
+                          </td>
+                          <td>
+                            <strong>{item.title}</strong>
+                            <small>{item.merchant}</small>
+                            <small className="pres-note-muted">{item.attachmentNote}</small>
+                          </td>
+                          <td>{item.date}</td>
+                          <td className="pres-money-cell">{formatMoney(item.amount)}</td>
+                          <td>
+                            <span
+                              className={`pres-badge ${
+                                item.status === 'converted'
+                                  ? 'is-ok'
+                                  : item.status === 'pending'
+                                    ? 'is-warn'
+                                    : 'is-info'
+                              }`}
+                            >
+                              {item.status === 'converted'
+                                ? 'Lançado no Financeiro'
+                                : item.status === 'pending'
+                                  ? 'Pendente prestação'
+                                  : 'Avulso'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
             {activeTab === 'bi' && (
               <div className="pres-demo-pane">
                 <div className="pres-pane-toolbar">
@@ -944,8 +1150,8 @@ function PlatformPresentation({
                 <div className="pres-steps-row">
                   <div className="pres-step-box">
                     <span>1. Subiu o PDF</span>
-                    <strong>Preenchimento automático</strong>
-                    <p>O sistema lê número, data, valor e chave direto do arquivo PDF da nota.</p>
+                    <strong>NF-e (44) e NFS-e (50 dígitos)</strong>
+                    <p>O sistema lê número, data, valor e chave direto do arquivo PDF (estadual ou nacional).</p>
                   </div>
                   <div className="pres-step-box">
                     <span>2. Tudo conectado</span>
@@ -953,9 +1159,9 @@ function PlatformPresentation({
                     <p>A nota já fica associada ao serviço prestado e à cobrança no financeiro.</p>
                   </div>
                   <div className="pres-step-box">
-                    <span>3. Fácil de achar</span>
-                    <strong>Ver na tela ou enviar</strong>
-                    <p>Precisa mandar para o cliente ou contador? Visualize, baixe ou envie por e-mail.</p>
+                    <span>3. Envio anti-phishing</span>
+                    <strong>PIX verificado e SMTP próprio</strong>
+                    <p>Dispare usando seu SMTP de NF/Geral (ou padrão PFM) com texto seguro e PIX conferido.</p>
                   </div>
                 </div>
 
@@ -1058,14 +1264,14 @@ function PlatformPresentation({
                   </div>
 
                   <div className="pres-gov-card">
-                    <h4>Privacidade e Proteção de Dados (LGPD)</h4>
+                    <h4>Privacidade, LGPD &amp; SMTP Separado</h4>
                     <p>
-                      Seus clientes e colaboradores contam com regras claras de privacidade e guarda
-                      segura das informações.
+                      Seus clientes e equipe contam com regras rígidas de privacidade e envio
+                      seguro pelo domínio próprio da empresa.
                     </p>
                     <ul className="pres-check-list">
-                      <li>Registro oficial de termos de uso e política de privacidade.</li>
-                      <li>Notas e registros financeiros preservados pelo prazo legal de 5 anos.</li>
+                      <li>SMTP separado e opcional (Notas Fiscais vs Cobranças &amp; Boletos) em AES-256-GCM com fallback automático.</li>
+                      <li>Remoção de GPS/EXIF nas fotos de comprovantes, aceites legais e guarda fiscal por 5 anos.</li>
                     </ul>
                   </div>
                 </div>
@@ -1076,7 +1282,8 @@ function PlatformPresentation({
                       <tr>
                         <th scope="col">Tipo de Usuário</th>
                         <th scope="col">Clientes e Serviços</th>
-                        <th scope="col">Financeiro</th>
+                        <th scope="col">Financeiro &amp; Boletos</th>
+                        <th scope="col">Comprovantes</th>
                         <th scope="col">Notas Fiscais</th>
                         <th scope="col">Equipe e Filiais</th>
                       </tr>
@@ -1085,14 +1292,16 @@ function PlatformPresentation({
                       <tr>
                         <td><strong>Dono / Administrador</strong></td>
                         <td>Acesso completo</td>
-                        <td>Cadastra, baixa e exporta</td>
+                        <td>Cadastra, baixa, cobra e exporta</td>
+                        <td>Acompanha equipe e lança no Financeiro</td>
                         <td>Sobe PDF, consulta e envia</td>
-                        <td>Gerencia tudo</td>
+                        <td>Gerencia tudo e SMTP</td>
                       </tr>
                       <tr>
                         <td><strong>Financeiro</strong></td>
                         <td>Consulta serviços</td>
-                        <td>Cadastra, baixa e exporta</td>
+                        <td>Cadastra, baixa, cobra e exporta</td>
+                        <td>Acompanha equipe e lança no Financeiro</td>
                         <td>Sobe PDF, consulta e envia</td>
                         <td>—</td>
                       </tr>
@@ -1100,11 +1309,13 @@ function PlatformPresentation({
                         <td><strong>Gestor</strong></td>
                         <td>Gerencia clientes e serviços</td>
                         <td>Apenas visualiza relatórios</td>
+                        <td>Acompanha comprovantes da equipe</td>
                         <td>Consulta e abre PDFs</td>
                         <td>—</td>
                       </tr>
                       <tr>
                         <td><strong>Somente Consulta</strong></td>
+                        <td>Apenas visualização</td>
                         <td>Apenas visualização</td>
                         <td>Apenas visualização</td>
                         <td>Apenas visualização</td>
@@ -1114,6 +1325,7 @@ function PlatformPresentation({
                         <td><strong>Equipe de Campo</strong></td>
                         <td>Vê apenas seus próprios serviços</td>
                         <td>Sem acesso</td>
+                        <td>Registra e vê só os próprios</td>
                         <td>Sem acesso</td>
                         <td>—</td>
                       </tr>

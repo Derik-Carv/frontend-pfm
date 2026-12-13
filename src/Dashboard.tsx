@@ -11,6 +11,7 @@ const AdminPanel = lazy(() => import('./AdminPanel'))
 const ManagementPanel = lazy(() => import('./Management'))
 const NfPanel = lazy(() => import('./NfPanel'))
 const FinancePanel = lazy(() => import('./FinancePanel'))
+const ReceiptsPanel = lazy(() => import('./ReceiptsPanel'))
 const CompanySelector = lazy(() =>
   import('./CompanySelector').then((module) => ({ default: module.CompanySelector })),
 )
@@ -235,7 +236,7 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
   const [detail, setDetail] = useState<Detail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [loadErrorMessage, setLoadErrorMessage] = useState('')
-  const [selectedArea, setActiveArea] = useState<'overview' | 'services' | 'clients' | 'nf' | 'finance' | 'company' | 'admin' | 'privacy'>(
+  const [selectedArea, setActiveArea] = useState<'overview' | 'services' | 'clients' | 'nf' | 'finance' | 'receipts' | 'company' | 'admin' | 'privacy'>(
     isPlatformAdmin ? 'admin' : 'overview',
   )
   const [accountType, setAccountType] = useState<'business' | 'personal' | null>(
@@ -250,7 +251,7 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
   const activeArea = isPlatformAdmin
     ? (selectedArea === 'privacy' ? 'privacy' : 'admin')
     : isPersonalAccount
-      ? (selectedArea === 'services' || selectedArea === 'clients' || selectedArea === 'finance' || selectedArea === 'privacy'
+      ? (selectedArea === 'services' || selectedArea === 'clients' || selectedArea === 'finance' || selectedArea === 'receipts' || selectedArea === 'privacy'
           ? selectedArea
           : 'finance')
       : (selectedArea === 'admin' ? 'overview' : selectedArea)
@@ -278,6 +279,16 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
   const [filterEndDate, setFilterEndDate] = useState('')
   const [crossSelectedServiceId, setCrossSelectedServiceId] = useState<string | null>(null)
   const [expandedChart, setExpandedChart] = useState<'top3' | 'recent' | 'oldest' | null>(null)
+  const sectionNavRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    const nav = sectionNavRef.current
+    if (!nav) return
+    const activeBtn = nav.querySelector<HTMLButtonElement>('button[aria-current="page"]')
+    if (activeBtn && nav.scrollWidth > nav.clientWidth + 1) {
+      activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+    }
+  }, [activeArea, accountType])
 
   const canAccessNf = !isPersonalAccount && (isCompanyAdmin || role === 'manager' || role === 'finance')
   const canAccessFinance = isCompanyAdmin || role === 'finance' || role === 'manager' || role === 'observer'
@@ -562,7 +573,7 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
           <span className="dashboard-monogram" aria-hidden="true">P</span>
           <span>PFM <i>/</i> <strong>Analytics BI</strong></span>
         </a>
-        <nav className="dashboard-section-nav" aria-label="Navegação principal">
+        <nav ref={sectionNavRef} className="dashboard-section-nav" aria-label="Navegação principal">
           {isPlatformAdmin ? (
             <>
               <button aria-current={activeArea === 'admin' ? 'page' : undefined} onClick={() => setActiveArea('admin')} type="button">Central SaaS (Plataforma)</button>
@@ -571,6 +582,7 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
           ) : isPersonalAccount ? (
             <>
               {canAccessFinance && <button aria-current={activeArea === 'finance' ? 'page' : undefined} onClick={() => setActiveArea('finance')} type="button">Financeiro</button>}
+              <button aria-current={activeArea === 'receipts' ? 'page' : undefined} onClick={() => setActiveArea('receipts')} type="button">Comprovantes</button>
               {role !== 'observer' && <button aria-current={activeArea === 'services' ? 'page' : undefined} onClick={() => setActiveArea('services')} type="button">Serviços</button>}
               {role !== 'observer' && <button aria-current={activeArea === 'clients' ? 'page' : undefined} onClick={() => setActiveArea('clients')} type="button">Clientes</button>}
               <button aria-current={activeArea === 'privacy' ? 'page' : undefined} onClick={() => setActiveArea('privacy')} type="button">Privacidade (LGPD)</button>
@@ -587,6 +599,7 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
               {role !== 'observer' && <button aria-current={activeArea === 'clients' ? 'page' : undefined} onClick={() => setActiveArea('clients')} type="button">Clientes</button>}
               {canAccessNf && <button aria-current={activeArea === 'nf' ? 'page' : undefined} onClick={() => setActiveArea('nf')} type="button">Notas fiscais</button>}
               {canAccessFinance && <button aria-current={activeArea === 'finance' ? 'page' : undefined} onClick={() => setActiveArea('finance')} type="button">Financeiro</button>}
+              <button aria-current={activeArea === 'receipts' ? 'page' : undefined} onClick={() => setActiveArea('receipts')} type="button">Comprovantes</button>
               {canAccessCompanyManagement && <button aria-current={activeArea === 'company' ? 'page' : undefined} onClick={() => setActiveArea('company')} type="button">Minha Empresa</button>}
               <button aria-current={activeArea === 'privacy' ? 'page' : undefined} onClick={() => setActiveArea('privacy')} type="button">Privacidade (LGPD)</button>
             </>
@@ -1223,6 +1236,14 @@ function Dashboard({ token, theme, onThemeChange, onOpenWorkspacePicker, onLogou
                 accountType={accountType ?? 'business'}
                 allowManualFinanceCodes={allowManualFinanceCodes}
                 onAllowManualCodesChange={setAllowManualFinanceCodes}
+                onLogout={onLogout}
+                role={role}
+                token={token}
+              />
+            ) : activeArea === 'receipts' ? (
+              <ReceiptsPanel
+                key={`receipts-${token}-${tenantVersion}`}
+                accountType={accountType ?? 'business'}
                 onLogout={onLogout}
                 role={role}
                 token={token}

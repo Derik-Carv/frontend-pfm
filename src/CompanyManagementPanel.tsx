@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { notifyError, notifySuccess, notifyWarning } from './services/toast'
 import { TabGuideButton } from './TabGuideModal'
 import {
@@ -18,6 +18,7 @@ import {
   type CompanyUser,
   type PixKeyType,
   type SmtpProviderId,
+  type SmtpPurpose,
 } from './services/companies'
 import {
   applyMaskedInput,
@@ -95,6 +96,8 @@ export function CompanyManagementPanel({
   const [isSavingContactPix, setIsSavingContactPix] = useState(false)
 
   // SMTP próprio da empresa ativa (opcional, criptografado AES-256-GCM)
+  const [smtpPurpose, setSmtpPurpose] = useState<SmtpPurpose>('default')
+  const smtpPurposeRef = useRef<SmtpPurpose>('default')
   const [smtpProvider, setSmtpProvider] = useState<SmtpProviderId>('hostinger')
   const [smtpUser, setSmtpUser] = useState('')
   const [smtpPassword, setSmtpPassword] = useState('')
@@ -111,12 +114,23 @@ export function CompanyManagementPanel({
     setPixBankName(company?.pixBankName || '')
   }
 
-  function syncSmtpForm(company: Company | null) {
-    setSmtpProvider(company?.smtpProvider ?? 'hostinger')
-    setSmtpUser(company?.smtpUser || '')
+  const syncSmtpForm = useCallback((company: Company | null, purpose: SmtpPurpose) => {
+    if (purpose === 'billing') {
+      setSmtpProvider(company?.billingSmtpProvider ?? 'hostinger')
+      setSmtpUser(company?.billingSmtpUser || '')
+    } else {
+      setSmtpProvider(company?.smtpProvider ?? 'hostinger')
+      setSmtpUser(company?.smtpUser || '')
+    }
     setSmtpPassword('')
     setSmtpCurrentPassword('')
     setSmtpConsentAccepted(false)
+  }, [])
+
+  function switchSmtpPurpose(nextPurpose: SmtpPurpose) {
+    smtpPurposeRef.current = nextPurpose
+    setSmtpPurpose(nextPurpose)
+    syncSmtpForm(activeCompany, nextPurpose)
   }
 
   useEffect(() => {
@@ -140,7 +154,7 @@ export function CompanyManagementPanel({
         setMotherCompany(mother)
         setActiveCompany(currentActive)
         syncContactPixForm(currentActive)
-        syncSmtpForm(currentActive)
+        syncSmtpForm(currentActive, smtpPurposeRef.current)
         setAccessibleCompanies(businessCompanies)
         setBranches(branchesRes.companies)
         setUsers(usersRes.users)
@@ -160,7 +174,7 @@ export function CompanyManagementPanel({
     return () => {
       active = false
     }
-  }, [token, onLogout, refreshKey])
+  }, [token, onLogout, refreshKey, syncSmtpForm])
 
   async function handleCreateBranch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -320,6 +334,7 @@ export function CompanyManagementPanel({
     setNotice('')
     try {
       const res = await saveCompanySmtp(token, {
+        purpose: smtpPurpose,
         provider: smtpProvider,
         smtpUser: smtpUser.trim().toLowerCase(),
         smtpPassword,
@@ -330,7 +345,7 @@ export function CompanyManagementPanel({
       if (motherCompany && res.company.id === motherCompany.id) {
         setMotherCompany(res.company)
       }
-      syncSmtpForm(res.company)
+      syncSmtpForm(res.company, smtpPurpose)
       setNotice(res.message)
       onCompanyChanged()
     } catch (err) {
@@ -349,7 +364,7 @@ export function CompanyManagementPanel({
     setError('')
     setNotice('')
     try {
-      const res = await testCompanySmtp(token)
+      const res = await testCompanySmtp(token, smtpPurpose)
       setNotice(`${res.message} (${res.smtpUser})`)
     } catch (err) {
       setError(
@@ -363,17 +378,21 @@ export function CompanyManagementPanel({
   }
 
   async function handleRemoveCompanySmtp() {
-    if (!activeCompany?.smtpConfigured) return
+    const isCurrentConfigured =
+      smtpPurpose === 'billing'
+        ? activeCompany?.billingSmtpConfigured
+        : activeCompany?.smtpConfigured
+    if (!isCurrentConfigured) return
     setIsSavingSmtp(true)
     setError('')
     setNotice('')
     try {
-      const res = await removeCompanySmtp(token)
+      const res = await removeCompanySmtp(token, smtpPurpose)
       setActiveCompany(res.company)
       if (motherCompany && res.company.id === motherCompany.id) {
         setMotherCompany(res.company)
       }
-      syncSmtpForm(res.company)
+      syncSmtpForm(res.company, smtpPurpose)
       setNotice(res.message)
       onCompanyChanged()
     } catch (err) {
@@ -641,16 +660,67 @@ export function CompanyManagementPanel({
           <div className="company-mgmt-nf-settings-head">
             <div>
               <p className="dashboard-card-index">ENVIO AUTOMÁTICO POR DOMÍNIO PRÓPRIO (OPCIONAL)</p>
-              <h3>E-mail Próprio para Cobrança / NF ({activeCompany.tradeName})</h3>
+              <h3>E-mail Próprio de Envio ({activeCompany.tradeName})</h3>
               <p className="company-mgmt-settings-hint">
-                Por padrão, as NFs saem pelo remetente oficial do sistema com <code>Reply-To</code> para o seu e-mail. Opcionalmente, configure um provedor homologado somente para disparos de saída de NF/cobrança.
+                Configure um remetente próprio para Notas Fiscais e, se desejar, um remetente separado exclusivo para Cobranças e Boletos. Se Cobranças não for configurado, o sistema usa o SMTP principal (ou o PFM).
               </p>
             </div>
-            <span className={`company-mgmt-smtp-badge ${activeCompany.smtpConfigured ? 'is-active' : ''}`}>
-              {activeCompany.smtpConfigured
-                ? `Ativo: ${SMTP_PROVIDER_OPTIONS.find((p) => p.id === activeCompany.smtpProvider)?.label || activeCompany.smtpProvider} · ${activeCompany.smtpUser}`
-                : 'Usando remetente padrão da plataforma'}
-            </span>
+            {(() => {
+              const isConfigured =
+                smtpPurpose === 'billing'
+                  ? activeCompany.billingSmtpConfigured
+                  : activeCompany.smtpConfigured
+              const currentProv =
+                smtpPurpose === 'billing'
+                  ? activeCompany.billingSmtpProvider
+                  : activeCompany.smtpProvider
+              const currentMail =
+                smtpPurpose === 'billing'
+                  ? activeCompany.billingSmtpUser
+                  : activeCompany.smtpUser
+              return (
+                <span className={`company-mgmt-smtp-badge ${isConfigured ? 'is-active' : ''}`}>
+                  {isConfigured
+                    ? `Ativo (${smtpPurpose === 'billing' ? 'Cobranças' : 'NF/Geral'}): ${SMTP_PROVIDER_OPTIONS.find((p) => p.id === currentProv)?.label || currentProv} · ${currentMail}`
+                    : smtpPurpose === 'billing'
+                      ? activeCompany.smtpConfigured
+                        ? `Herdando ${activeCompany.smtpUser}`
+                        : 'Usando remetente padrão da plataforma'
+                      : 'Usando remetente padrão da plataforma'}
+                </span>
+              )
+            })()}
+          </div>
+
+          <div aria-label="Finalidade do SMTP" className="company-mgmt-smtp-tabs" role="tablist">
+            <button
+              aria-selected={smtpPurpose === 'default'}
+              className="company-mgmt-smtp-tab"
+              onClick={() => switchSmtpPurpose('default')}
+              role="tab"
+              type="button"
+            >
+              <span>Notas Fiscais / Geral</span>
+              <span className="company-mgmt-smtp-tab-status">
+                {activeCompany.smtpConfigured ? activeCompany.smtpUser : 'Padrão PFM'}
+              </span>
+            </button>
+            <button
+              aria-selected={smtpPurpose === 'billing'}
+              className="company-mgmt-smtp-tab"
+              onClick={() => switchSmtpPurpose('billing')}
+              role="tab"
+              type="button"
+            >
+              <span>Cobranças &amp; Boletos (Opcional)</span>
+              <span className="company-mgmt-smtp-tab-status">
+                {activeCompany.billingSmtpConfigured
+                  ? activeCompany.billingSmtpUser
+                  : activeCompany.smtpConfigured
+                    ? 'Herda NF'
+                    : 'Padrão PFM'}
+              </span>
+            </button>
           </div>
 
           <div className="company-mgmt-nf-grid">
@@ -678,13 +748,17 @@ export function CompanyManagementPanel({
             </label>
 
             <label>
-              E-mail de envio (login SMTP)
+              E-mail ({smtpPurpose === 'billing' ? 'Cobranças' : 'NF / Geral'}) — login SMTP
               <input
                 type="email"
                 required
                 maxLength={150}
                 autoComplete="off"
-                placeholder="cobranca@suaempresa.com.br"
+                placeholder={
+                  smtpPurpose === 'billing'
+                    ? 'cobranca@suaempresa.com.br'
+                    : 'fiscal@suaempresa.com.br'
+                }
                 value={smtpUser}
                 onChange={(e) => setSmtpUser(e.target.value)}
               />
@@ -700,7 +774,13 @@ export function CompanyManagementPanel({
                 minLength={4}
                 maxLength={200}
                 autoComplete="new-password"
-                placeholder={activeCompany.smtpConfigured ? '•••••••• (informe para substituir)' : 'Informe a senha SMTP'}
+                placeholder={
+                  (smtpPurpose === 'billing'
+                    ? activeCompany.billingSmtpConfigured
+                    : activeCompany.smtpConfigured)
+                    ? '•••••••• (informe para substituir)'
+                    : 'Informe a senha SMTP'
+                }
                 value={smtpPassword}
                 onChange={(e) => setSmtpPassword(e.target.value)}
               />
@@ -742,7 +822,9 @@ export function CompanyManagementPanel({
           </label>
 
           <div className="company-mgmt-nf-actions">
-            {activeCompany.smtpConfigured && (
+            {(smtpPurpose === 'billing'
+              ? activeCompany.billingSmtpConfigured
+              : activeCompany.smtpConfigured) && (
               <>
                 <button
                   type="button"
@@ -758,7 +840,9 @@ export function CompanyManagementPanel({
                   disabled={isSavingSmtp || isTestingSmtp}
                   onClick={() => void handleRemoveCompanySmtp()}
                 >
-                  Remover credenciais SMTP
+                  {smtpPurpose === 'billing'
+                    ? 'Remover SMTP de Cobranças'
+                    : 'Remover SMTP Padrão (NF)'}
                 </button>
               </>
             )}
@@ -769,9 +853,15 @@ export function CompanyManagementPanel({
             >
               {isSavingSmtp
                 ? 'Salvando...'
-                : activeCompany.smtpConfigured
-                  ? 'Atualizar SMTP Próprio'
-                  : 'Salvar Credenciais SMTP'}
+                : (smtpPurpose === 'billing'
+                    ? activeCompany.billingSmtpConfigured
+                    : activeCompany.smtpConfigured)
+                  ? smtpPurpose === 'billing'
+                    ? 'Atualizar SMTP de Cobranças'
+                    : 'Atualizar SMTP Padrão'
+                  : smtpPurpose === 'billing'
+                    ? 'Salvar SMTP de Cobranças'
+                    : 'Salvar Credenciais SMTP'}
             </button>
           </div>
         </form>

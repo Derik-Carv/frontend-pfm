@@ -914,3 +914,289 @@
     padding: 10px 14px 14px;
   }
 }
+
+/* Etapa 2A — Boleto & Régua de Cobrança Automática */
+.fin-modal-wide {
+  width: min(740px, 100%);
+}
+
+.fin-entry-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.fin-reminder-box {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+}
+
+.fin-reminder-box .fin-inline-form,
+.fin-reminder-box .fin-inline-form > * {
+  min-width: 0;
+}
+
+.fin-reminder-box-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fin-reminder-box-head strong {
+  color: var(--heading);
+  font-size: 13px;
+}
+
+.fin-reminder-box-head p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.fin-boleto-attached-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--field-bg);
+}
+
+.fin-stage-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fin-stage-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--field-bg);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.fin-stage-pill.is-toggle {
+  cursor: pointer;
+}
+
+.fin-stage-pill.is-selected {
+  border-color: var(--border-strong);
+  color: var(--heading);
+}
+
+.fin-stage-pill.is-next {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.fin-stage-pill.is-sent {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.fin-reminder-logs {
+  display: grid;
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.fin-reminder-log-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--field-bg);
+}
+
+.fin-modal input.fin-file-input-hidden,
+input.fin-file-input-hidden {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.fin-file-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--field-bg);
+  cursor: pointer;
+  min-height: 44px;
+  overflow: hidden;
+}
+
+.fin-file-picker:hover {
+  border-color: var(--accent);
+}
+
+.fin-file-picker-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Parcelas retroativas já quitadas no Novo Título */
+.fin-past-box {
+  display: grid;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+}
+
+.fin-past-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fin-past-head strong {
+  color: var(--heading);
+  font-size: 13px;
+}
+
+.fin-past-head p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.fin-past-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fin-past-details {
+  display: grid;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.fin-past-list {
+  display: grid;
+  gap: 8px;
+}
+
+.fin-past-row {
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--field-bg);
+}
+
+.fin-past-row.is-selected {
+  border-color: var(--accent-border);
+}
+
+.fin-past-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fin-modal label.fin-past-check,
+.fin-past-check {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.fin-past-check input[type='checkbox'],
+.fin-past-check input[type='radio'] {
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  flex-shrink: 0;
+}
+
+.fin-past-late-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.fin-past-interest-pill {
+  grid-column: span 2;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.fin-past-balance-box {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--field-bg);
+}
+
+@media (max-width: 720px) {
+  .fin-past-late-grid {
+    grid-template-columns: 1fr;
+  }
+  .fin-past-interest-pill {
+    grid-column: span 1;
+  }
+}

@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormE
 import { apiRequest, ApiRequestError } from './services/api'
 import { updateMyCompanySettings } from './services/companies'
 import { notifyError, notifySuccess, notifyWarning } from './services/toast'
+import BoletoReminderModal from './BoletoReminderModal'
 import { TabGuideButton } from './TabGuideModal'
 import {
   cancelFinancialEntry,
@@ -297,6 +298,7 @@ export default function FinancePanel({
   const [settlingEntry, setSettlingEntry] = useState<FinancialEntry | null>(null)
   const [reversingSettlement, setReversingSettlement] = useState<FinancialSettlement | null>(null)
   const [cancellingEntry, setCancellingEntry] = useState<FinancialEntry | null>(null)
+  const [reminderModalEntry, setReminderModalEntry] = useState<FinancialEntry | null>(null)
 
   // Form fields - Account
   const [accName, setAccName] = useState('')
@@ -331,6 +333,15 @@ export default function FinancePanel({
   const [entryDueDate, setEntryDueDate] = useState(bounds.today)
   const [entryInstallments, setEntryInstallments] = useState('1')
   const [entryInstallmentDueDay, setEntryInstallmentDueDay] = useState('')
+  const [pastPaidChoice, setPastPaidChoice] = useState<'no' | 'yes'>('no')
+  const [pastSelectedNumbers, setPastSelectedNumbers] = useState<Record<number, boolean>>({})
+  const [pastAnyLate, setPastAnyLate] = useState(false)
+  const [pastLateDetails, setPastLateDetails] = useState<
+    Record<number, { paidLate: boolean; settledAt: string; totalPaidInput: string }>
+  >({})
+  const [pastAffectBalance, setPastAffectBalance] = useState(false)
+  const [pastAccountId, setPastAccountId] = useState('')
+  const [pastPaymentMethod, setPastPaymentMethod] = useState<PaymentMethod>('pix')
 
   // Form fields - From Service
   const [selectedServiceId, setSelectedServiceId] = useState('')
@@ -759,6 +770,74 @@ export default function FinancePanel({
     }
   }, [entryClientSearch, handleApiError, isNewEntryOpen, isPersonal, token])
 
+  const installmentSchedule = useMemo(() => {
+    const n = Number.parseInt(entryInstallments, 10)
+    if (!Number.isInteger(n) || n < 1 || n > 60) return []
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(entryDueDate)) return []
+    try {
+      const inputCents = parseCurrencyInputToCents(entryAmount)
+      if (inputCents <= 0) return []
+      const todayLocal = bounds.today
+
+      if (n === 1) {
+        return [
+          {
+            installmentNumber: 1,
+            dueDate: entryDueDate,
+            amountCents: inputCents,
+            isPast: entryDueDate < todayLocal,
+          },
+        ]
+      }
+
+      const parsedDueDay = Number.parseInt(entryInstallmentDueDay, 10)
+      if (!Number.isInteger(parsedDueDay) || parsedDueDay < 1 || parsedDueDay > 31) {
+        return []
+      }
+
+      const totalCents =
+        entryAmountMode === 'installment' ? inputCents * n : inputCents
+      const baseCents = Math.floor(totalCents / n)
+      if (baseCents <= 0) return []
+      const remainder = totalCents % n
+
+      const [yStr, mStr] = entryDueDate.split('-')
+      const startYear = Number(yStr)
+      const startMonthIdx = Number(mStr) - 1
+
+      const items: Array<{
+        installmentNumber: number
+        dueDate: string
+        amountCents: number
+        isPast: boolean
+      }> = []
+
+      for (let idx = 0; idx < n; idx++) {
+        const totalM = startYear * 12 + startMonthIdx + idx
+        const ty = Math.floor(totalM / 12)
+        const tm = ((totalM % 12) + 12) % 12
+        const lastDay = new Date(Date.UTC(ty, tm + 1, 0)).getUTCDate()
+        const day = Math.min(parsedDueDay, lastDay)
+        const isoDue = `${ty}-${String(tm + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+        const partAmount = idx === 0 ? baseCents + remainder : baseCents
+        items.push({
+          installmentNumber: idx + 1,
+          dueDate: isoDue,
+          amountCents: partAmount,
+          isPast: isoDue < todayLocal,
+        })
+      }
+      return items
+    } catch {
+      return []
+    }
+  }, [bounds.today, entryAmount, entryAmountMode, entryDueDate, entryInstallmentDueDay, entryInstallments])
+
+  const pastInstallments = useMemo(
+    () => installmentSchedule.filter((item) => item.isPast),
+    [installmentSchedule],
+  )
+
   const entryInstallmentPreview = useMemo(() => {
     const n = Number.parseInt(entryInstallments, 10)
     if (!Number.isInteger(n) || n < 1 || n > 60) return null
@@ -775,22 +854,9 @@ export default function FinancePanel({
         Number.isInteger(parsedDueDay) &&
         parsedDueDay >= 1 &&
         parsedDueDay <= 31 &&
-        /^\d{4}-\d{2}-\d{2}$/.test(entryDueDate)
+        installmentSchedule.length > 0
       ) {
-        const [yStr, mStr] = entryDueDate.split('-')
-        const startYear = Number(yStr)
-        const startMonthIdx = Number(mStr) - 1
-        const previewDates: string[] = []
-        for (let idx = 0; idx < n; idx++) {
-          const totalM = startYear * 12 + startMonthIdx + idx
-          const ty = Math.floor(totalM / 12)
-          const tm = ((totalM % 12) + 12) % 12
-          const lastDay = new Date(Date.UTC(ty, tm + 1, 0)).getUTCDate()
-          const day = Math.min(parsedDueDay, lastDay)
-          previewDates.push(
-            `${String(day).padStart(2, '0')}/${String(tm + 1).padStart(2, '0')}/${ty}`,
-          )
-        }
+        const previewDates = installmentSchedule.map((item) => formatDateBR(item.dueDate))
         datesLabel =
           previewDates.length <= 4
             ? `Vencimentos: ${previewDates.join(', ')}`
@@ -813,7 +879,7 @@ export default function FinancePanel({
     } catch {
       return null
     }
-  }, [entryAmount, entryAmountMode, entryDueDate, entryInstallmentDueDay, entryInstallments])
+  }, [entryAmount, entryAmountMode, entryDueDate, entryInstallmentDueDay, entryInstallments, installmentSchedule])
 
   async function handleQuickCreateCostCenter() {
     if (!quickCcName.trim()) {
@@ -869,6 +935,93 @@ export default function FinancePanel({
         return
       }
     }
+    let preSettlementPayload:
+      | {
+          affectAccountBalance: boolean
+          accountId?: string | null
+          paymentMethod?: PaymentMethod
+          installments: Array<{
+            installmentNumber: number
+            paidLate: boolean
+            settledAt?: string
+            interestCents: number
+            fineCents: number
+          }>
+        }
+      | undefined
+
+    const effectivePastAccountId =
+      pastAccountId || accounts.find((a) => a.active)?.id || ''
+
+    if (pastInstallments.length > 0 && pastPaidChoice === 'yes') {
+      const selectedPast = pastInstallments.filter(
+        (part) => pastSelectedNumbers[part.installmentNumber] ?? true,
+      )
+      if (selectedPast.length === 0) {
+        setWarningNotice(
+          'Selecione ao menos uma parcela anterior quitada ou marque que continuam em aberto.',
+        )
+        return
+      }
+      if (pastAffectBalance && !effectivePastAccountId) {
+        setWarningNotice(
+          'Selecione a conta financeira onde deseja registrar as baixas anteriores.',
+        )
+        return
+      }
+
+      const preItems: Array<{
+        installmentNumber: number
+        paidLate: boolean
+        settledAt?: string
+        interestCents: number
+        fineCents: number
+      }> = []
+
+      for (const part of selectedPast) {
+        const detail = pastLateDetails[part.installmentNumber]
+        const isLate = Boolean(pastAnyLate && detail?.paidLate)
+        if (!isLate) {
+          preItems.push({
+            installmentNumber: part.installmentNumber,
+            paidLate: false,
+            settledAt: part.dueDate,
+            interestCents: 0,
+            fineCents: 0,
+          })
+          continue
+        }
+
+        const rawTotal =
+          detail?.totalPaidInput?.trim() ||
+          (part.amountCents / 100).toFixed(2).replace('.', ',')
+        const paidCents = parseCurrencyOrWarn(rawTotal)
+        if (paidCents === null) return
+        if (paidCents < part.amountCents) {
+          setWarningNotice(
+            `Na parcela ${part.installmentNumber}/${installments} paga com atraso, o valor pago (${formatCentsBRL(paidCents)}) não pode ser menor que o original (${formatCentsBRL(part.amountCents)}).`,
+          )
+          return
+        }
+
+        preItems.push({
+          installmentNumber: part.installmentNumber,
+          paidLate: true,
+          settledAt: detail?.settledAt || bounds.today,
+          interestCents: paidCents - part.amountCents,
+          fineCents: 0,
+        })
+      }
+
+      preSettlementPayload = {
+        affectAccountBalance: pastAffectBalance,
+        ...(pastAffectBalance
+          ? { accountId: effectivePastAccountId, paymentMethod: pastPaymentMethod }
+          : {}),
+        installments: preItems,
+      }
+    }
+
     setIsMutating(true)
     try {
       const totalAmountCents =
@@ -894,6 +1047,7 @@ export default function FinancePanel({
         fineCents: 0,
         totalInstallments: installments,
         ...(parsedInstallmentDueDay !== null ? { installmentDueDay: parsedInstallmentDueDay } : {}),
+        ...(preSettlementPayload ? { preSettlement: preSettlementPayload } : {}),
       }
       const res = await createFinancialEntry(
         token,
@@ -911,6 +1065,11 @@ export default function FinancePanel({
       setEntryAmountMode('total')
       setEntryInstallments('1')
       setEntryInstallmentDueDay('')
+      setPastPaidChoice('no')
+      setPastSelectedNumbers({})
+      setPastAnyLate(false)
+      setPastLateDetails({})
+      setPastAffectBalance(false)
       setIsQuickCostCenterOpen(false)
       await Promise.all([loadEntries(), loadCoreAndReports()])
     } catch (err) {
@@ -1579,7 +1738,15 @@ export default function FinancePanel({
               <div className="fin-actions-row" style={{ marginTop: 0 }}>
                 <button
                   className="fin-btn is-primary"
-                  onClick={() => setIsNewEntryOpen(true)}
+                  onClick={() => {
+                    setPastPaidChoice('no')
+                    setPastSelectedNumbers({})
+                    setPastAnyLate(false)
+                    setPastLateDetails({})
+                    setPastAffectBalance(false)
+                    setPastAccountId((prev) => prev || accounts.find((a) => a.active)?.id || '')
+                    setIsNewEntryOpen(true)
+                  }}
                   type="button"
                 >
                   + Novo Título
@@ -1969,6 +2136,19 @@ export default function FinancePanel({
                                 {entry.categoryCode} · {entry.categoryName}
                               </div>
                             )}
+                            {entry.entryType === 'receivable' && (entry.hasBoleto || entry.autoReminderEnabled) && (
+                              <div className="fin-entry-tags">
+                                {entry.hasBoleto && (
+                                  <span className="fin-badge">📄 Boleto</span>
+                                )}
+                                {entry.autoReminderEnabled && (
+                                  <span className={`fin-badge ${entry.reminderPausedAt ? 'is-pending' : 'is-paid'}`}>
+                                    {entry.reminderPausedAt ? 'Régua pausada' : 'Régua ativa'}
+                                    {entry.reminderLastStage ? ` · ${entry.reminderLastStage}` : ''}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </td>
                           <td>{formatDateBR(entry.dueDate)}</td>
                           <td>{formatCentsBRL(entry.netAmountCents)}</td>
@@ -2020,6 +2200,16 @@ export default function FinancePanel({
                                     Registrar Baixa
                                   </button>
                                 )}
+                                {entry.entryType === 'receivable' &&
+                                  (canWrite || entry.hasBoleto || entry.autoReminderEnabled) && (
+                                    <button
+                                      className="fin-btn"
+                                      onClick={() => setReminderModalEntry(entry)}
+                                      type="button"
+                                    >
+                                      Boleto & Cobrança
+                                    </button>
+                                  )}
                                 {canCancel && (
                                   <button
                                     className="fin-btn is-danger"
@@ -2506,7 +2696,10 @@ export default function FinancePanel({
               <label className="fin-span-2">
                 Como deseja informar o valor?
                 <select
-                  onChange={(e) => setEntryAmountMode(e.target.value as 'total' | 'installment')}
+                  onChange={(e) => {
+                    setEntryAmountMode(e.target.value as 'total' | 'installment')
+                    setPastLateDetails({})
+                  }}
                   value={entryAmountMode}
                 >
                   <option value="total">Valor Total (divide automaticamente entre as parcelas)</option>
@@ -2518,7 +2711,10 @@ export default function FinancePanel({
                   ? 'Valor da Parcela (R$)'
                   : 'Valor Total (R$)'}
                 <input
-                  onChange={(e) => setEntryAmount(e.target.value)}
+                  onChange={(e) => {
+                    setEntryAmount(e.target.value)
+                    setPastLateDetails({})
+                  }}
                   placeholder="Ex.: 600,00"
                   required
                   value={entryAmount}
@@ -2529,7 +2725,10 @@ export default function FinancePanel({
                 <input
                   max={60}
                   min={1}
-                  onChange={(e) => setEntryInstallments(e.target.value)}
+                  onChange={(e) => {
+                    setEntryInstallments(e.target.value)
+                    setPastLateDetails({})
+                  }}
                   required
                   type="number"
                   value={entryInstallments}
@@ -2572,6 +2771,270 @@ export default function FinancePanel({
                   value={entryDueDate}
                 />
               </label>
+
+              {pastInstallments.length > 0 && (
+                <div className="fin-past-box fin-span-2">
+                  <div className="fin-past-head">
+                    <div>
+                      <strong>
+                        {pastInstallments.length === 1
+                          ? '1 parcela possui vencimento anterior a hoje'
+                          : `${pastInstallments.length} parcelas possuem vencimento anterior a hoje`}
+                      </strong>
+                      <p>
+                        {pastInstallments.length === 1
+                          ? 'Esta parcela já foi quitada anteriormente?'
+                          : 'As parcelas anteriores já foram quitadas?'}
+                      </p>
+                    </div>
+                    <div className="fin-past-toggle" role="group" aria-label="Status das parcelas anteriores">
+                      <button
+                        className={`fin-btn ${pastPaidChoice === 'no' ? 'is-primary' : ''}`}
+                        onClick={() => setPastPaidChoice('no')}
+                        style={{ minHeight: 34, padding: '0 10px', fontSize: 12 }}
+                        type="button"
+                      >
+                        Não (manter vencidas)
+                      </button>
+                      <button
+                        className={`fin-btn ${pastPaidChoice === 'yes' ? 'is-primary' : ''}`}
+                        onClick={() => setPastPaidChoice('yes')}
+                        style={{ minHeight: 34, padding: '0 10px', fontSize: 12 }}
+                        type="button"
+                      >
+                        Sim, já quitadas
+                      </button>
+                    </div>
+                  </div>
+
+                  {pastPaidChoice === 'yes' && (
+                    <div className="fin-past-details">
+                      <div className="fin-past-list">
+                        {pastInstallments.map((part) => {
+                          const isSelected = pastSelectedNumbers[part.installmentNumber] ?? true
+                          const detail = pastLateDetails[part.installmentNumber]
+                          const isLate = Boolean(pastAnyLate && detail?.paidLate)
+                          const defaultPaidStr = (part.amountCents / 100)
+                            .toFixed(2)
+                            .replace('.', ',')
+                          const currentPaidStr = detail?.totalPaidInput ?? defaultPaidStr
+                          let liveInterestCents = 0
+                          let underpaidWarning = false
+                          if (isLate) {
+                            try {
+                              const parsedPaid = parseCurrencyInputToCents(currentPaidStr)
+                              if (parsedPaid < part.amountCents) {
+                                underpaidWarning = true
+                              } else {
+                                liveInterestCents = parsedPaid - part.amountCents
+                              }
+                            } catch {
+                              underpaidWarning = true
+                            }
+                          }
+
+                          return (
+                            <div
+                              className={`fin-past-row ${isSelected ? 'is-selected' : ''}`}
+                              key={part.installmentNumber}
+                            >
+                              <div className="fin-past-row-top">
+                                <label className="fin-past-check">
+                                  <input
+                                    checked={isSelected}
+                                    onChange={(e) =>
+                                      setPastSelectedNumbers((prev) => ({
+                                        ...prev,
+                                        [part.installmentNumber]: e.target.checked,
+                                      }))
+                                    }
+                                    type="checkbox"
+                                  />
+                                  <span>
+                                    Parcela {part.installmentNumber}/{Number(entryInstallments) || 1} · venc.{' '}
+                                    {formatDateBR(part.dueDate)} ·{' '}
+                                    <strong>{formatCentsBRL(part.amountCents)}</strong>
+                                  </span>
+                                </label>
+
+                                {isSelected && pastAnyLate && (
+                                  <label className="fin-past-check">
+                                    <input
+                                      checked={isLate}
+                                      onChange={(e) =>
+                                        setPastLateDetails((prev) => ({
+                                          ...prev,
+                                          [part.installmentNumber]: {
+                                            paidLate: e.target.checked,
+                                            settledAt:
+                                              prev[part.installmentNumber]?.settledAt ||
+                                              bounds.today,
+                                            totalPaidInput:
+                                              prev[part.installmentNumber]?.totalPaidInput ||
+                                              defaultPaidStr,
+                                          },
+                                        }))
+                                      }
+                                      type="checkbox"
+                                    />
+                                    <span>Paga com atraso</span>
+                                  </label>
+                                )}
+                              </div>
+
+                              {isSelected && isLate && (
+                                <div className="fin-past-late-grid">
+                                  <label>
+                                    Data do pagamento
+                                    <input
+                                      onChange={(e) =>
+                                        setPastLateDetails((prev) => ({
+                                          ...prev,
+                                          [part.installmentNumber]: {
+                                            paidLate: true,
+                                            settledAt: e.target.value,
+                                            totalPaidInput:
+                                              prev[part.installmentNumber]?.totalPaidInput ||
+                                              defaultPaidStr,
+                                          },
+                                        }))
+                                      }
+                                      type="date"
+                                      value={detail?.settledAt || bounds.today}
+                                    />
+                                  </label>
+                                  <label>
+                                    Valor total pago c/ juros (R$)
+                                    <input
+                                      inputMode="decimal"
+                                      onChange={(e) =>
+                                        setPastLateDetails((prev) => ({
+                                          ...prev,
+                                          [part.installmentNumber]: {
+                                            paidLate: true,
+                                            settledAt:
+                                              prev[part.installmentNumber]?.settledAt ||
+                                              bounds.today,
+                                            totalPaidInput: e.target.value,
+                                          },
+                                        }))
+                                      }
+                                      placeholder={defaultPaidStr}
+                                      value={currentPaidStr}
+                                    />
+                                  </label>
+                                  <div className="fin-past-interest-pill">
+                                    {underpaidWarning ? (
+                                      <span style={{ color: 'var(--danger-text)' }}>
+                                        Informe valor maior ou igual a {formatCentsBRL(part.amountCents)}
+                                      </span>
+                                    ) : (
+                                      <span style={{ color: liveInterestCents > 0 ? 'var(--warning-text)' : 'var(--muted)' }}>
+                                        Juros/encargos: + {formatCentsBRL(liveInterestCents)}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+
+                      <div className="fin-past-head" style={{ marginTop: 4 }}>
+                        <p style={{ margin: 0, color: 'var(--ink)', fontWeight: 650 }}>
+                          Alguma dessas parcelas foi paga com atraso (juros/multa)?
+                        </p>
+                        <div className="fin-past-toggle" role="group" aria-label="Pagamento com atraso">
+                          <button
+                            className={`fin-btn ${!pastAnyLate ? 'is-primary' : ''}`}
+                            onClick={() => setPastAnyLate(false)}
+                            style={{ minHeight: 32, padding: '0 10px', fontSize: 12 }}
+                            type="button"
+                          >
+                            Não (em dia)
+                          </button>
+                          <button
+                            className={`fin-btn ${pastAnyLate ? 'is-primary' : ''}`}
+                            onClick={() => setPastAnyLate(true)}
+                            style={{ minHeight: 32, padding: '0 10px', fontSize: 12 }}
+                            type="button"
+                          >
+                            Sim, informar atraso
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="fin-past-balance-box">
+                        <label className="fin-past-check">
+                          <input
+                            checked={!pastAffectBalance}
+                            name="pastBalanceMode"
+                            onChange={() => setPastAffectBalance(false)}
+                            type="radio"
+                          />
+                          <span>
+                            <strong>Apenas histórico</strong> — marca como Liquidado sem alterar o saldo atual da conta
+                          </span>
+                        </label>
+                        <label className="fin-past-check">
+                          <input
+                            checked={pastAffectBalance}
+                            name="pastBalanceMode"
+                            onChange={() => {
+                              setPastAffectBalance(true)
+                              setPastAccountId((prev) => prev || accounts.find((a) => a.active)?.id || '')
+                            }}
+                            type="radio"
+                          />
+                          <span>
+                            <strong>Movimentar conta agora</strong> — gera baixa no extrato e atualiza o saldo da conta
+                          </span>
+                        </label>
+
+                        {pastAffectBalance && (
+                          <div className="fin-inline-form" style={{ marginTop: 8 }}>
+                            <label>
+                              Conta financeira
+                              <select
+                                onChange={(e) => setPastAccountId(e.target.value)}
+                                required
+                                value={pastAccountId || accounts.find((a) => a.active)?.id || ''}
+                              >
+                                {accounts.filter((a) => a.active).length === 0 ? (
+                                  <option value="">Nenhuma conta ativa cadastrada</option>
+                                ) : (
+                                  accounts
+                                    .filter((a) => a.active)
+                                    .map((acc) => (
+                                    <option key={acc.id} value={acc.id}>
+                                      {acc.name} ({formatCentsBRL(acc.currentBalanceCents)})
+                                    </option>
+                                  ))
+                                )}
+                              </select>
+                            </label>
+                            <label>
+                              Forma de pagamento
+                              <select
+                                onChange={(e) => setPastPaymentMethod(e.target.value as PaymentMethod)}
+                                value={pastPaymentMethod}
+                              >
+                                {Object.entries(PAYMENT_METHOD_LABELS).map(([k, label]) => (
+                                  <option key={k} value={k}>
+                                    {label}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="fin-actions-row fin-span-2" style={{ justifyContent: 'end' }}>
                 <button className="fin-btn" onClick={() => setIsNewEntryOpen(false)} type="button">Cancelar</button>
                 <button className="fin-btn is-primary" disabled={isMutating} type="submit">Lançar Título</button>
@@ -2799,6 +3262,23 @@ export default function FinancePanel({
             </div>
           </div>
         </div>
+      )}
+
+      {reminderModalEntry && (
+        <BoletoReminderModal
+          canWrite={canWrite}
+          entry={reminderModalEntry}
+          isPersonal={isPersonal}
+          onClose={() => setReminderModalEntry(null)}
+          onEntryUpdated={(updated) => {
+            setReminderModalEntry(updated)
+            setEntries((prev) =>
+              prev.map((item) => (item.id === updated.id ? updated : item)),
+            )
+          }}
+          onLogout={onLogout}
+          token={token}
+        />
       )}
     </section>
   )
