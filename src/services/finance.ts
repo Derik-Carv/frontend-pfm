@@ -399,6 +399,9 @@ export function listFinancialEntries(
     dueTo?: string
     competenceFrom?: string
     competenceTo?: string
+    minAmountCents?: number
+    maxAmountCents?: number
+    sortBy?: 'default' | 'due_asc' | 'due_desc' | 'amount_desc' | 'amount_asc' | 'open_desc'
     excludeIntercompany?: boolean
     excludeCancelled?: boolean
     search?: string
@@ -416,6 +419,9 @@ export function listFinancialEntries(
   if (params.dueTo) qs.set('dueTo', params.dueTo)
   if (params.competenceFrom) qs.set('competenceFrom', params.competenceFrom)
   if (params.competenceTo) qs.set('competenceTo', params.competenceTo)
+  if (params.minAmountCents !== undefined) qs.set('minAmountCents', String(params.minAmountCents))
+  if (params.maxAmountCents !== undefined) qs.set('maxAmountCents', String(params.maxAmountCents))
+  if (params.sortBy && params.sortBy !== 'default') qs.set('sortBy', params.sortBy)
   if (params.excludeIntercompany) qs.set('excludeIntercompany', 'true')
   if (params.excludeCancelled) qs.set('excludeCancelled', 'true')
   if (params.search) qs.set('search', params.search)
@@ -785,6 +791,12 @@ export interface ImportCommitEntryInput {
   counterpartyName?: string | null
   documentNumber?: string | null
   notes?: string | null
+  totalInstallments?: number
+  installmentDueDay?: number | null
+  installmentValueMode?: 'installment' | 'total'
+  preSettlement?: {
+    installments: PreSettledInstallmentInput[]
+  }
 }
 
 export interface ImportCommitResponse {

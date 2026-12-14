@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiRequestError } from './services/api'
 import {
   commitImportFinancialEntries,
   createIdempotencyKey,
   downloadImportTemplateCsv,
   formatCentsBRL,
+  formatDateBR,
   previewImportFinancialEntries,
   type CostCenter,
   type EntryType,
@@ -13,6 +14,7 @@ import {
   type ImportCommitEntryInput,
   type ImportPreviewResponse,
   type ImportPreviewRow,
+  type PreSettledInstallmentInput,
 } from './services/finance'
 import { notifyError, notifySuccess, notifyWarning } from './services/toast'
 
@@ -27,14 +29,48 @@ type FinanceImportModalProps = {
   onLogout: () => void
 }
 
+type LateInstallmentDetail = {
+  settledAt: string
+  totalPaidInput: string
+}
+
 type EditableImportRow = ImportPreviewRow & {
   amountInput: string
+  isInstallment: boolean
+  installmentValueMode: 'installment' | 'total'
+  totalInstallments: string
+  installmentDueDay: string
+  firstInstallmentDueDate: string
+  pastPaidChoice: 'yes' | 'no'
+  pastSelectedNumbers: Record<number, boolean>
+  pastAnyLate: boolean
+  pastLateDetails: Record<number, LateInstallmentDetail>
+}
+
+type InstallmentScheduleItem = {
+  installmentNumber: number
+  dueDate: string
+  amountCents: number
+  isPast: boolean
 }
 
 const IMPORT_ROW_STATUS_LABELS: Record<'valid' | 'error' | 'skipped', string> = {
   valid: 'Válida',
   error: 'Erro',
   skipped: 'Ignorada',
+}
+
+function getTodayIsoBrt(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date())
+  const y = parts.find((p) => p.type === 'year')?.value ?? '2026'
+  const m = parts.find((p) => p.type === 'month')?.value ?? '01'
+  const d = parts.find((p) => p.type === 'day')?.value ?? '01'
+  return `${y}-${m}-${d}`
 }
 
 function formatCentsForInput(cents: number): string {
@@ -54,6 +90,77 @@ function isValidIsoDate(value: string): boolean {
     dt.getUTCMonth() === month - 1 &&
     dt.getUTCDate() === day
   )
+}
+
+function addMonthsIsoWithDay(baseIso: string, deltaMonths: number, fixedDay: number): string {
+  const [yStr, mStr] = baseIso.split('-')
+  const startYear = Number(yStr)
+  const startMonthIdx = Number(mStr) - 1
+  const totalM = startYear * 12 + startMonthIdx + deltaMonths
+  const ty = Math.floor(totalM / 12)
+  const tm = ((totalM % 12) + 12) % 12
+  const lastDay = new Date(Date.UTC(ty, tm + 1, 0)).getUTCDate()
+  const day = Math.min(Math.max(1, fixedDay), lastDay)
+  return `${ty}-${String(tm + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+function detectInstallmentPattern(description: string): { cur: number; total: number } | null {
+  const m = /(?:^|\s|-\s*|\(\s*)(?:Parcela\s+)?(\d{1,2})\/(\d{1,2})\s*\)?\s*$/i.exec(description)
+  if (!m) return null
+  const cur = Number(m[1])
+  const total = Number(m[2])
+  if (cur >= 1 && total >= 2 && cur <= total && total <= 60) {
+    return { cur, total }
+  }
+  return null
+}
+
+function buildInitialInstallmentState(
+  row: ImportPreviewRow,
+  todayIso: string,
+): Pick<
+  EditableImportRow,
+  | 'isInstallment'
+  | 'installmentValueMode'
+  | 'totalInstallments'
+  | 'installmentDueDay'
+  | 'firstInstallmentDueDate'
+  | 'pastPaidChoice'
+  | 'pastSelectedNumbers'
+  | 'pastAnyLate'
+  | 'pastLateDetails'
+> {
+  const dueIso = isValidIsoDate(row.dueDate) ? row.dueDate : todayIso
+  const dayFromDue = Number(dueIso.split('-')[2] ?? '1') || 1
+  const detected = detectInstallmentPattern(row.description)
+  const total = detected ? detected.total : 2
+  const firstDue = detected
+    ? addMonthsIsoWithDay(dueIso, -(detected.cur - 1), dayFromDue)
+    : dueIso
+
+  const selectedPast: Record<number, boolean> = {}
+  let anyPastFound = false
+  for (let i = 0; i < total; i++) {
+    const instDue = addMonthsIsoWithDay(firstDue, i, dayFromDue)
+    if (instDue < todayIso) {
+      anyPastFound = true
+      if (!detected || i + 1 < detected.cur) {
+        selectedPast[i + 1] = true
+      }
+    }
+  }
+
+  return {
+    isInstallment: false,
+    installmentValueMode: 'installment',
+    totalInstallments: String(total),
+    installmentDueDay: String(dayFromDue),
+    firstInstallmentDueDate: firstDue,
+    pastPaidChoice: anyPastFound ? 'yes' : 'no',
+    pastSelectedNumbers: selectedPast,
+    pastAnyLate: false,
+    pastLateDetails: {},
+  }
 }
 
 function parseBrOrUsAmountToCents(raw: string): number {
@@ -91,9 +198,60 @@ function parseBrOrUsAmountToCents(raw: string): number {
   return Number.isSafeInteger(total) && total > 0 ? total : 0
 }
 
+function computeRowInstallmentSchedule(
+  row: EditableImportRow,
+  todayIso: string,
+): InstallmentScheduleItem[] {
+  if (!row.isInstallment || row.amountCents <= 0) return []
+  const n = Number.parseInt(row.totalInstallments, 10)
+  const dueDay = Number.parseInt(row.installmentDueDay, 10)
+  if (
+    !Number.isInteger(n) ||
+    n < 2 ||
+    n > 60 ||
+    !Number.isInteger(dueDay) ||
+    dueDay < 1 ||
+    dueDay > 31 ||
+    !isValidIsoDate(row.firstInstallmentDueDate)
+  ) {
+    return []
+  }
+
+  const totalCents =
+    row.installmentValueMode === 'installment'
+      ? row.amountCents * n
+      : row.amountCents
+  const baseCents = Math.floor(totalCents / n)
+  if (baseCents <= 0) return []
+  const remainder = totalCents % n
+
+  const items: InstallmentScheduleItem[] = []
+  for (let idx = 0; idx < n; idx++) {
+    const isoDue = addMonthsIsoWithDay(row.firstInstallmentDueDate, idx, dueDay)
+    const partAmount = idx === 0 ? baseCents + remainder : baseCents
+    items.push({
+      installmentNumber: idx + 1,
+      dueDate: isoDue,
+      amountCents: partAmount,
+      isPast: isoDue < todayIso,
+    })
+  }
+  return items
+}
+
+function computeRowTotalPrincipalCents(row: EditableImportRow): number {
+  if (!row.isInstallment) return row.amountCents
+  const n = Number.parseInt(row.totalInstallments, 10)
+  if (!Number.isInteger(n) || n < 2) return row.amountCents
+  return row.installmentValueMode === 'installment'
+    ? row.amountCents * n
+    : row.amountCents
+}
+
 function revalidateRow(
   row: EditableImportRow,
   activeCategories: FinancialCategory[],
+  todayIso: string,
 ): EditableImportRow {
   if (row.status === 'skipped') {
     return row
@@ -115,6 +273,48 @@ function revalidateRow(
   }
   if (row.amountCents <= 0) {
     errors.push('Informe um valor maior que zero')
+  }
+
+  if (row.isInstallment) {
+    const n = Number.parseInt(row.totalInstallments, 10)
+    const dueDay = Number.parseInt(row.installmentDueDay, 10)
+    if (!Number.isInteger(n) || n < 2 || n > 60) {
+      errors.push('Informe entre 2 e 60 parcelas')
+    }
+    if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) {
+      errors.push('Dia de vencimento das parcelas deve estar entre 1 e 31')
+    }
+    if (!isValidIsoDate(row.firstInstallmentDueDate)) {
+      errors.push('Data base da 1ª parcela inválida')
+    }
+    if (
+      row.installmentValueMode === 'total' &&
+      Number.isInteger(n) &&
+      n >= 2 &&
+      row.amountCents > 0 &&
+      Math.floor(row.amountCents / n) <= 0
+    ) {
+      errors.push('Valor total muito baixo para a quantidade de parcelas')
+    }
+
+    const schedule = computeRowInstallmentSchedule(row, todayIso)
+    const pastItems = schedule.filter((s) => s.isPast)
+    if (pastItems.length > 0 && row.pastPaidChoice === 'yes' && row.pastAnyLate) {
+      for (const part of pastItems) {
+        if (!row.pastSelectedNumbers[part.installmentNumber]) continue
+        const rawLate = row.pastLateDetails[part.installmentNumber]?.totalPaidInput?.trim() ?? ''
+        if (rawLate) {
+          const paidCents = parseBrOrUsAmountToCents(rawLate)
+          if (paidCents <= 0) {
+            errors.push(`Valor pago inválido na parcela ${part.installmentNumber}/${n}`)
+          } else if (paidCents < part.amountCents) {
+            errors.push(
+              `Na parcela ${part.installmentNumber}/${n}, valor pago não pode ser menor que ${formatCentsBRL(part.amountCents)}`,
+            )
+          }
+        }
+      }
+    }
   }
 
   return {
@@ -162,9 +362,12 @@ export default function FinanceImportModal({
   const [defaultCostCenterId, setDefaultCostCenterId] = useState('')
   const [defaultClientId, setDefaultClientId] = useState('')
 
+  const todayIso = useMemo(() => getTodayIsoBrt(), [])
+
   const [preview, setPreview] = useState<ImportPreviewResponse | null>(null)
   const [editableRows, setEditableRows] = useState<EditableImportRow[]>([])
   const [selectedRows, setSelectedRows] = useState<Record<number, boolean>>({})
+  const [bulkCategoryId, setBulkCategoryId] = useState('')
   const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false)
   const [isPreviewing, setIsPreviewing] = useState(false)
   const [isCommitting, setIsCommitting] = useState(false)
@@ -216,11 +419,14 @@ export default function FinanceImportModal({
             {
               ...row,
               amountInput: formatCentsForInput(row.amountCents),
+              ...buildInitialInstallmentState(row, todayIso),
             },
             activeCategories,
+            todayIso,
           ),
         )
         setEditableRows(nextEditable)
+        setBulkCategoryId('')
         if (!nextDue && res.suggestedDueDate) {
           setDefaultDueDate(res.suggestedDueDate)
         }
@@ -242,7 +448,7 @@ export default function FinanceImportModal({
         setIsPreviewing(false)
       }
     },
-    [activeCategories, defaultCategoryId, defaultCostCenterId, defaultDueDate, handleApiError, token],
+    [activeCategories, defaultCategoryId, defaultCostCenterId, defaultDueDate, handleApiError, todayIso, token],
   )
 
   async function handleDownloadTemplate() {
@@ -285,7 +491,24 @@ export default function FinanceImportModal({
   )
 
   const selectedTotalCents = useMemo(
-    () => checkedValidRows.reduce((acc, r) => acc + r.amountCents, 0),
+    () =>
+      checkedValidRows.reduce(
+        (acc, r) => acc + computeRowTotalPrincipalCents(r),
+        0,
+      ),
+    [checkedValidRows],
+  )
+
+  const totalGeneratedEntriesCount = useMemo(
+    () =>
+      checkedValidRows.reduce(
+        (acc, r) =>
+          acc +
+          (r.isInstallment
+            ? Math.max(2, Number.parseInt(r.totalInstallments, 10) || 2)
+            : 1),
+        0,
+      ),
     [checkedValidRows],
   )
 
@@ -294,12 +517,35 @@ export default function FinanceImportModal({
 
   function updateRowField(
     rowNumber: number,
-    patch: Partial<Pick<EditableImportRow, 'entryType' | 'description' | 'dueDate' | 'categoryId' | 'amountInput' | 'amountCents'>>,
+    patch: Partial<
+      Pick<
+        EditableImportRow,
+        | 'entryType'
+        | 'description'
+        | 'dueDate'
+        | 'categoryId'
+        | 'amountInput'
+        | 'amountCents'
+        | 'isInstallment'
+        | 'installmentValueMode'
+        | 'totalInstallments'
+        | 'installmentDueDay'
+        | 'firstInstallmentDueDate'
+        | 'pastPaidChoice'
+        | 'pastSelectedNumbers'
+        | 'pastAnyLate'
+        | 'pastLateDetails'
+      >
+    >,
   ) {
     const current = editableRows.find((r) => r.rowNumber === rowNumber)
     if (!current || current.status === 'skipped') return
 
-    const updated = revalidateRow({ ...current, ...patch }, activeCategories)
+    const updated = revalidateRow(
+      { ...current, ...patch },
+      activeCategories,
+      todayIso,
+    )
     setEditableRows((prev) =>
       prev.map((row) => (row.rowNumber === rowNumber ? updated : row)),
     )
@@ -308,6 +554,31 @@ export default function FinanceImportModal({
       setSelectedRows((prev) => ({ ...prev, [rowNumber]: true }))
     } else if (updated.status === 'error') {
       setSelectedRows((prev) => ({ ...prev, [rowNumber]: false }))
+    }
+  }
+
+  function applyBulkCategory(onlyEmpty: boolean) {
+    if (!bulkCategoryId) {
+      notifyWarning('Selecione uma categoria para aplicar em lote.')
+      return
+    }
+    const newlySelected: Record<number, boolean> = {}
+    const nextRows = editableRows.map((row) => {
+      if (row.status === 'skipped') return row
+      if (onlyEmpty && row.categoryId) return row
+      const next = revalidateRow(
+        { ...row, categoryId: bulkCategoryId },
+        activeCategories,
+        todayIso,
+      )
+      if (next.status === 'valid') {
+        newlySelected[next.rowNumber] = true
+      }
+      return next
+    })
+    setEditableRows(nextRows)
+    if (Object.keys(newlySelected).length > 0) {
+      setSelectedRows((prev) => ({ ...prev, ...newlySelected }))
     }
   }
 
@@ -329,23 +600,75 @@ export default function FinanceImportModal({
       notifyWarning('Selecione ao menos uma linha válida para importar.')
       return
     }
+    if (totalGeneratedEntriesCount > 1000) {
+      notifyWarning('O total de lançamentos/parcelas selecionados excede o limite de 1.000 por importação. Desmarque alguns itens.')
+      return
+    }
 
     const items: ImportCommitEntryInput[] = []
     for (const row of checkedValidRows) {
       if (!row.categoryId) continue
+      const n = row.isInstallment
+        ? Number.parseInt(row.totalInstallments, 10)
+        : 1
+      const dueDay = row.isInstallment
+        ? Number.parseInt(row.installmentDueDay, 10)
+        : null
+
+      let preSettlementPayload: ImportCommitEntryInput['preSettlement']
+      if (row.isInstallment && n > 1 && row.pastPaidChoice === 'yes') {
+        const schedule = computeRowInstallmentSchedule(row, todayIso)
+        const pastItems = schedule.filter(
+          (s) => s.isPast && Boolean(row.pastSelectedNumbers[s.installmentNumber]),
+        )
+        if (pastItems.length > 0) {
+          const preList: PreSettledInstallmentInput[] = pastItems.map((part) => {
+            if (!row.pastAnyLate) {
+              return {
+                installmentNumber: part.installmentNumber,
+                paidLate: false,
+                settledAt: part.dueDate,
+                interestCents: 0,
+                fineCents: 0,
+              }
+            }
+            const detail = row.pastLateDetails[part.installmentNumber]
+            const rawLate = detail?.totalPaidInput?.trim() ?? ''
+            const paidCents = rawLate ? parseBrOrUsAmountToCents(rawLate) : part.amountCents
+            const safePaid = Math.max(part.amountCents, paidCents || part.amountCents)
+            return {
+              installmentNumber: part.installmentNumber,
+              paidLate: true,
+              settledAt: detail?.settledAt || todayIso,
+              interestCents: safePaid - part.amountCents,
+              fineCents: 0,
+            }
+          })
+          preSettlementPayload = { installments: preList }
+        }
+      }
+
       items.push({
         entryType: row.entryType,
         description: row.description.trim().slice(0, 240),
         amountCents: row.amountCents,
-        competenceDate: row.competenceDate,
+        competenceDate: row.isInstallment ? row.firstInstallmentDueDate : row.competenceDate,
         issueDate: row.issueDate,
-        dueDate: row.dueDate,
+        dueDate: row.isInstallment ? row.firstInstallmentDueDate : row.dueDate,
         categoryId: row.categoryId,
         costCenterId: row.costCenterId ?? (defaultCostCenterId || null),
         clientId: !isPersonal && defaultClientId ? defaultClientId : null,
         counterpartyName: row.counterpartyName,
         documentNumber: row.documentNumber,
         notes: row.notes,
+        ...(row.isInstallment && n > 1 && dueDay
+          ? {
+              totalInstallments: n,
+              installmentDueDay: dueDay,
+              installmentValueMode: row.installmentValueMode,
+              ...(preSettlementPayload ? { preSettlement: preSettlementPayload } : {}),
+            }
+          : {}),
       })
     }
 
@@ -593,12 +916,53 @@ export default function FinanceImportModal({
                 <span className="fin-badge is-overdue">Com erro: {errorCount}</span>
                 <span className="fin-badge is-cancelled">Ignoradas: {skippedCount}</span>
                 <span className="fin-badge">
-                  Selecionadas: {checkedValidRows.length} · Total: {formatCentsBRL(selectedTotalCents)}
+                  Selecionadas: {checkedValidRows.length}
+                  {totalGeneratedEntriesCount > checkedValidRows.length
+                    ? ` (${totalGeneratedEntriesCount} parcelas)`
+                    : ''}{' '}
+                  · Total: {formatCentsBRL(selectedTotalCents)}
                 </span>
               </div>
 
+              <div className="fin-import-bulk-bar">
+                <label className="fin-import-bulk-label">
+                  <span>Aplicar categoria em lote:</span>
+                  <select
+                    aria-label="Categoria para aplicar em lote"
+                    disabled={isCommitting}
+                    onChange={(e) => setBulkCategoryId(e.target.value)}
+                    value={bulkCategoryId}
+                  >
+                    <option value="">Escolha uma categoria...</option>
+                    {activeCategories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.code} · {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="fin-import-bulk-actions">
+                  <button
+                    className="fin-btn"
+                    disabled={isCommitting || !bulkCategoryId}
+                    onClick={() => applyBulkCategory(true)}
+                    type="button"
+                  >
+                    Preencher vazias
+                  </button>
+                  <button
+                    className="fin-btn"
+                    disabled={isCommitting || !bulkCategoryId}
+                    onClick={() => applyBulkCategory(false)}
+                    type="button"
+                  >
+                    Aplicar em todas
+                  </button>
+                </div>
+              </div>
+
               <p className="fin-helper-note">
-                Clique em qualquer campo abaixo (<strong>Tipo</strong>, <strong>Descrição</strong>, <strong>Vencimento</strong>, <strong>Categoria</strong> ou <strong>Valor</strong>) para corrigir pendências ou ajustar os dados antes de importar.
+                Clique em qualquer campo para ajustar ou ative <strong>Parcelado</strong> na linha para gerar todo o carnê (e marcar parcelas anteriores já quitadas), igual ao lançamento individual.
               </p>
 
               <div className="fin-import-preview-wrap">
@@ -613,6 +977,7 @@ export default function FinanceImportModal({
                       <th>Vencimento</th>
                       <th>Categoria</th>
                       <th>Valor (R$)</th>
+                      <th>Parcelado</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -623,9 +988,26 @@ export default function FinanceImportModal({
                       const isInvalidDue = !isSkipped && !isValidIsoDate(row.dueDate)
                       const isInvalidCat = !isSkipped && !row.categoryId
                       const isInvalidAmt = !isSkipped && row.amountCents <= 0
+                      const detectedInst = detectInstallmentPattern(row.description)
+                      const schedule = row.isInstallment
+                        ? computeRowInstallmentSchedule(row, todayIso)
+                        : []
+                      const pastInstallments = schedule.filter((s) => s.isPast)
+                      const parsedTotalInst = Number.parseInt(row.totalInstallments, 10) || 2
+                      const previewDates = schedule.map((s) => formatDateBR(s.dueDate))
+                      const datesLabel =
+                        previewDates.length === 0
+                          ? 'Defina dia do vencimento e data base válidos.'
+                          : previewDates.length <= 4
+                            ? `Vencimentos: ${previewDates.join(', ')}`
+                            : `Vencimentos: ${previewDates.slice(0, 3).join(', ')} ... até ${previewDates[previewDates.length - 1]}`
+                      const basePartCents =
+                        schedule.length > 0 ? schedule[schedule.length - 1].amountCents : 0
+                      const totalCarneCents = computeRowTotalPrincipalCents(row)
 
                       return (
-                        <tr key={row.rowNumber}>
+                        <Fragment key={row.rowNumber}>
+                        <tr>
                           <td>
                             {isValid ? (
                               <input
@@ -778,7 +1160,315 @@ export default function FinanceImportModal({
                               />
                             )}
                           </td>
+                          <td>
+                            {isSkipped ? (
+                              '—'
+                            ) : (
+                              <button
+                                aria-expanded={row.isInstallment}
+                                aria-label={`Configurar parcelamento da linha ${row.rowNumber}`}
+                                className={`fin-btn fin-import-inst-btn ${row.isInstallment ? 'is-active-inst' : ''}`}
+                                disabled={isCommitting}
+                                onClick={() => {
+                                  if (!row.isInstallment) {
+                                    const defaults = buildInitialInstallmentState(row, todayIso)
+                                    updateRowField(row.rowNumber, {
+                                      ...defaults,
+                                      isInstallment: true,
+                                    })
+                                  } else {
+                                    updateRowField(row.rowNumber, { isInstallment: false })
+                                  }
+                                }}
+                                type="button"
+                              >
+                                {row.isInstallment
+                                  ? `✓ ${row.totalInstallments}x`
+                                  : detectedInst
+                                    ? `Parcelar (${detectedInst.cur}/${detectedInst.total})`
+                                    : 'Parcelar'}
+                              </button>
+                            )}
+                          </td>
                         </tr>
+
+                        {!isSkipped && row.isInstallment && (
+                          <tr className="fin-import-installment-row">
+                            <td colSpan={9}>
+                              <div className="fin-import-installment-panel">
+                                <div className="fin-import-installment-head">
+                                  <strong>
+                                    Configuração do Parcelamento — Linha #{row.rowNumber} ({row.description})
+                                  </strong>
+                                  <button
+                                    className="fin-btn"
+                                    disabled={isCommitting}
+                                    onClick={() =>
+                                      updateRowField(row.rowNumber, { isInstallment: false })
+                                    }
+                                    type="button"
+                                  >
+                                    Usar lançamento único
+                                  </button>
+                                </div>
+
+                                <div className="fin-form-grid">
+                                  <label className="fin-span-2">
+                                    Como deseja informar o valor?
+                                    <select
+                                      disabled={isCommitting}
+                                      onChange={(e) =>
+                                        updateRowField(row.rowNumber, {
+                                          installmentValueMode: e.target.value as 'installment' | 'total',
+                                        })
+                                      }
+                                      value={row.installmentValueMode}
+                                    >
+                                      <option value="installment">
+                                        Valor da Parcela (repete este valor em cada parcela)
+                                      </option>
+                                      <option value="total">
+                                        Valor Total (divide entre as parcelas)
+                                      </option>
+                                    </select>
+                                  </label>
+
+                                  <label>
+                                    Parcelas (2 a 60) *
+                                    <input
+                                      disabled={isCommitting}
+                                      max={60}
+                                      min={2}
+                                      onChange={(e) =>
+                                        updateRowField(row.rowNumber, {
+                                          totalInstallments: e.target.value,
+                                        })
+                                      }
+                                      type="number"
+                                      value={row.totalInstallments}
+                                    />
+                                  </label>
+
+                                  <label>
+                                    Dia do Mês de Vencimento (1 a 31) *
+                                    <input
+                                      disabled={isCommitting}
+                                      max={31}
+                                      min={1}
+                                      onChange={(e) =>
+                                        updateRowField(row.rowNumber, {
+                                          installmentDueDay: e.target.value,
+                                        })
+                                      }
+                                      type="number"
+                                      value={row.installmentDueDay}
+                                    />
+                                  </label>
+
+                                  <label className="fin-span-2">
+                                    Mês/Data Base da 1ª Parcela *
+                                    <input
+                                      disabled={isCommitting}
+                                      onChange={(e) => {
+                                        const nextFirst = e.target.value
+                                        const dueDay = Number.parseInt(row.installmentDueDay, 10) || 1
+                                        const n = Number.parseInt(row.totalInstallments, 10) || 2
+                                        const nextSelected: Record<number, boolean> = {}
+                                        let hasPast = false
+                                        if (isValidIsoDate(nextFirst)) {
+                                          for (let i = 0; i < n; i++) {
+                                            if (addMonthsIsoWithDay(nextFirst, i, dueDay) < todayIso) {
+                                              hasPast = true
+                                              nextSelected[i + 1] = true
+                                            }
+                                          }
+                                        }
+                                        updateRowField(row.rowNumber, {
+                                          firstInstallmentDueDate: nextFirst,
+                                          pastPaidChoice: hasPast ? 'yes' : 'no',
+                                          pastSelectedNumbers: nextSelected,
+                                        })
+                                      }}
+                                      type="date"
+                                      value={row.firstInstallmentDueDate}
+                                    />
+                                  </label>
+                                </div>
+
+                                {schedule.length > 0 && (
+                                  <div className="fin-installment-preview" style={{ marginTop: 10 }}>
+                                    Serão geradas {parsedTotalInst} parcelas de {formatCentsBRL(basePartCents)} · Total: {formatCentsBRL(totalCarneCents)} · {datesLabel}
+                                  </div>
+                                )}
+
+                                {pastInstallments.length > 0 && (
+                                  <div className="fin-past-box" style={{ marginTop: 10 }}>
+                                    <div className="fin-past-head">
+                                      <div>
+                                        <strong>
+                                          {pastInstallments.length === 1
+                                            ? '1 parcela possui vencimento anterior a hoje'
+                                            : `${pastInstallments.length} parcelas possuem vencimento anterior a hoje`}
+                                        </strong>
+                                        <p>
+                                          Essas parcelas anteriores já foram quitadas? (Marca o histórico como pago sem alterar saldo atual.)
+                                        </p>
+                                      </div>
+
+                                      <div className="fin-past-toggle" role="group" aria-label="Status das parcelas anteriores">
+                                        <button
+                                          className={`fin-btn ${row.pastPaidChoice === 'no' ? 'is-primary' : ''}`}
+                                          onClick={() =>
+                                            updateRowField(row.rowNumber, {
+                                              pastPaidChoice: 'no',
+                                              pastSelectedNumbers: {},
+                                              pastAnyLate: false,
+                                            })
+                                          }
+                                          style={{ minHeight: 34, padding: '0 10px', fontSize: 12 }}
+                                          type="button"
+                                        >
+                                          Não (manter em aberto)
+                                        </button>
+                                        <button
+                                          className={`fin-btn ${row.pastPaidChoice === 'yes' ? 'is-primary' : ''}`}
+                                          onClick={() => {
+                                            const allPast: Record<number, boolean> = {}
+                                            for (const p of pastInstallments) {
+                                              allPast[p.installmentNumber] = true
+                                            }
+                                            updateRowField(row.rowNumber, {
+                                              pastPaidChoice: 'yes',
+                                              pastSelectedNumbers: allPast,
+                                            })
+                                          }}
+                                          style={{ minHeight: 34, padding: '0 10px', fontSize: 12 }}
+                                          type="button"
+                                        >
+                                          Sim, já quitadas
+                                        </button>
+                                      </div>
+                                    </div>
+
+                                    {row.pastPaidChoice === 'yes' && (
+                                      <div className="fin-past-details">
+                                        <label className="fin-past-check">
+                                          <input
+                                            checked={row.pastAnyLate}
+                                            onChange={(e) =>
+                                              updateRowField(row.rowNumber, {
+                                                pastAnyLate: e.target.checked,
+                                              })
+                                            }
+                                            type="checkbox"
+                                          />
+                                          <span>Alguma dessas parcelas foi paga com atraso / juros?</span>
+                                        </label>
+
+                                        <div className="fin-past-list">
+                                          {pastInstallments.map((part) => {
+                                            const checked = Boolean(row.pastSelectedNumbers[part.installmentNumber])
+                                            const detail = row.pastLateDetails[part.installmentNumber] ?? {
+                                              settledAt: todayIso,
+                                              totalPaidInput: formatCentsForInput(part.amountCents),
+                                            }
+                                            const parsedLateCents = row.pastAnyLate
+                                              ? parseBrOrUsAmountToCents(detail.totalPaidInput)
+                                              : part.amountCents
+                                            const interestDelta =
+                                              row.pastAnyLate && parsedLateCents > part.amountCents
+                                                ? parsedLateCents - part.amountCents
+                                                : 0
+
+                                            return (
+                                              <div
+                                                className={`fin-past-row ${checked ? 'is-selected' : ''}`}
+                                                key={part.installmentNumber}
+                                              >
+                                                <div className="fin-past-row-top">
+                                                  <label className="fin-past-check">
+                                                    <input
+                                                      checked={checked}
+                                                      onChange={(e) =>
+                                                        updateRowField(row.rowNumber, {
+                                                          pastSelectedNumbers: {
+                                                            ...row.pastSelectedNumbers,
+                                                            [part.installmentNumber]: e.target.checked,
+                                                          },
+                                                        })
+                                                      }
+                                                      type="checkbox"
+                                                    />
+                                                    <span>
+                                                      Parcela {part.installmentNumber}/{parsedTotalInst} · venc.{' '}
+                                                      {formatDateBR(part.dueDate)} ·{' '}
+                                                      <strong>{formatCentsBRL(part.amountCents)}</strong>
+                                                    </span>
+                                                  </label>
+                                                </div>
+
+                                                {checked && row.pastAnyLate && (
+                                                  <div className="fin-past-late-grid">
+                                                    <label>
+                                                      Data do pagamento
+                                                      <input
+                                                        aria-label={`Data de pagamento parcela ${part.installmentNumber}`}
+                                                        onChange={(e) =>
+                                                          updateRowField(row.rowNumber, {
+                                                            pastLateDetails: {
+                                                              ...row.pastLateDetails,
+                                                              [part.installmentNumber]: {
+                                                                ...detail,
+                                                                settledAt: e.target.value,
+                                                              },
+                                                            },
+                                                          })
+                                                        }
+                                                        type="date"
+                                                        value={detail.settledAt}
+                                                      />
+                                                    </label>
+                                                    <label>
+                                                      Valor pago c/ juros (R$)
+                                                      <input
+                                                        aria-label={`Valor pago com juros parcela ${part.installmentNumber}`}
+                                                        inputMode="decimal"
+                                                        onChange={(e) =>
+                                                          updateRowField(row.rowNumber, {
+                                                            pastLateDetails: {
+                                                              ...row.pastLateDetails,
+                                                              [part.installmentNumber]: {
+                                                                ...detail,
+                                                                totalPaidInput: e.target.value,
+                                                              },
+                                                            },
+                                                          })
+                                                        }
+                                                        placeholder="Valor pago c/ juros"
+                                                        type="text"
+                                                        value={detail.totalPaidInput}
+                                                      />
+                                                    </label>
+                                                    {interestDelta > 0 && (
+                                                      <span className="fin-past-interest-pill">
+                                                        Juros/encargos registrados: +{formatCentsBRL(interestDelta)}
+                                                      </span>
+                                                    )}
+                                                  </div>
+                                                )}
+                                              </div>
+                                            )
+                                          })}
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                        </Fragment>
                       )
                     })}
                   </tbody>
@@ -805,7 +1495,9 @@ export default function FinanceImportModal({
           >
             {isCommitting
               ? 'Importando...'
-              : `Confirmar Importação (${checkedValidRows.length})`}
+              : totalGeneratedEntriesCount > checkedValidRows.length
+                ? `Confirmar Importação (${totalGeneratedEntriesCount} lançamentos)`
+                : `Confirmar Importação (${checkedValidRows.length})`}
           </button>
         </footer>
       </div>

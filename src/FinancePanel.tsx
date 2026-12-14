@@ -283,6 +283,8 @@ export default function FinancePanel({
   const [filterExcludeIntercompany, setFilterExcludeIntercompany] = useState(false)
   const [filterMinAmount, setFilterMinAmount] = useState('')
   const [filterMaxAmount, setFilterMaxAmount] = useState('')
+  const [debouncedMinAmountCents, setDebouncedMinAmountCents] = useState<number | null>(null)
+  const [debouncedMaxAmountCents, setDebouncedMaxAmountCents] = useState<number | null>(null)
   const [filterSort, setFilterSort] = useState<EntrySortOption>('default')
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
   const [showCancelledEntries, setShowCancelledEntries] = useState(false)
@@ -453,6 +455,20 @@ export default function FinancePanel({
   }, [debouncedSearch, filterSearch])
 
   useEffect(() => {
+    const nextMin = parseOptionalCents(filterMinAmount)
+    const nextMax = parseOptionalCents(filterMaxAmount)
+    if (nextMin === debouncedMinAmountCents && nextMax === debouncedMaxAmountCents) return
+    const timer = window.setTimeout(() => {
+      setDebouncedMinAmountCents(nextMin)
+      setDebouncedMaxAmountCents(nextMax)
+      setEntriesPage(1)
+    }, 300)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [debouncedMaxAmountCents, debouncedMinAmountCents, filterMaxAmount, filterMinAmount])
+
+  useEffect(() => {
     if (subTab !== 'entries' || isPersonal) return
     let active = true
     void listFinanceCounterparties(token, '', 50)
@@ -483,6 +499,9 @@ export default function FinancePanel({
         ...(filterDueTo ? { dueTo: filterDueTo } : {}),
         ...(filterCompetenceFrom ? { competenceFrom: filterCompetenceFrom } : {}),
         ...(filterCompetenceTo ? { competenceTo: filterCompetenceTo } : {}),
+        ...(debouncedMinAmountCents !== null ? { minAmountCents: debouncedMinAmountCents } : {}),
+        ...(debouncedMaxAmountCents !== null ? { maxAmountCents: debouncedMaxAmountCents } : {}),
+        ...(filterSort !== 'default' ? { sortBy: filterSort } : {}),
         ...(filterExcludeIntercompany && !isPersonal ? { excludeIntercompany: true } : {}),
         ...(!showCancelledEntries && !filterStatus ? { excludeCancelled: true } : {}),
         ...(debouncedSearch ? { search: debouncedSearch } : {}),
@@ -500,6 +519,8 @@ export default function FinancePanel({
       handleLoadError(err, 'Não foi possível carregar os títulos financeiros.')
     }
   }, [
+    debouncedMaxAmountCents,
+    debouncedMinAmountCents,
     debouncedSearch,
     entriesLimit,
     entriesPage,
@@ -511,6 +532,7 @@ export default function FinancePanel({
     filterDueFrom,
     filterDueTo,
     filterExcludeIntercompany,
+    filterSort,
     filterStatus,
     filterType,
     handleLoadError,
@@ -1289,25 +1311,7 @@ export default function FinancePanel({
 
   const datePresets = useMemo(() => getDatePresets(), [])
 
-  const displayedEntries = useMemo(() => {
-    const minCents = parseOptionalCents(filterMinAmount)
-    const maxCents = parseOptionalCents(filterMaxAmount)
-    const filtered = entries.filter((entry) => {
-      if (minCents !== null && entry.netAmountCents < minCents) return false
-      if (maxCents !== null && entry.netAmountCents > maxCents) return false
-      return true
-    })
-    if (filterSort === 'default') return filtered
-    const sorted = [...filtered]
-    sorted.sort((a, b) => {
-      if (filterSort === 'due_asc') return a.dueDate.localeCompare(b.dueDate)
-      if (filterSort === 'due_desc') return b.dueDate.localeCompare(a.dueDate)
-      if (filterSort === 'amount_desc') return b.netAmountCents - a.netAmountCents
-      if (filterSort === 'amount_asc') return a.netAmountCents - b.netAmountCents
-      return b.remainingAmountCents - a.remainingAmountCents
-    })
-    return sorted
-  }, [entries, filterMaxAmount, filterMinAmount, filterSort])
+  const displayedEntries = entries
 
   const displayedNetTotalCents = useMemo(
     () => displayedEntries.reduce((acc, item) => acc + item.netAmountCents, 0),
@@ -1443,6 +1447,9 @@ export default function FinancePanel({
         onClear: () => {
           setFilterMinAmount('')
           setFilterMaxAmount('')
+          setDebouncedMinAmountCents(null)
+          setDebouncedMaxAmountCents(null)
+          setEntriesPage(1)
         },
       })
     }
@@ -1471,7 +1478,10 @@ export default function FinancePanel({
       chips.push({
         key: 'sort',
         label: `Ordem: ${ENTRY_SORT_LABELS[filterSort]}`,
-        onClear: () => setFilterSort('default'),
+        onClear: () => {
+          setFilterSort('default')
+          setEntriesPage(1)
+        },
       })
     }
     return chips
@@ -1509,6 +1519,8 @@ export default function FinancePanel({
     setFilterExcludeIntercompany(false)
     setFilterMinAmount('')
     setFilterMaxAmount('')
+    setDebouncedMinAmountCents(null)
+    setDebouncedMaxAmountCents(null)
     setFilterSort('default')
     setShowCancelledEntries(false)
     setFilterSearch('')
@@ -1957,7 +1969,10 @@ export default function FinancePanel({
             <label>
               Ordenar por
               <select
-                onChange={(e) => setFilterSort(e.target.value as EntrySortOption)}
+                onChange={(e) => {
+                  setFilterSort(e.target.value as EntrySortOption)
+                  setEntriesPage(1)
+                }}
                 value={filterSort}
               >
                 {Object.entries(ENTRY_SORT_LABELS).map(([key, label]) => (

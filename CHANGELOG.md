@@ -2,6 +2,15 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.23.0] - 2026-12-13
+
+- **Parcelamento por linha e categoria em lote na Importação (`src/FinanceImportModal.tsx`, `src/FinancePanel.css`, `src/services/finance.ts`):**
+  - Adicionada coluna **Parcelado** na tabela de pré-visualização permitindo ativar o carnê completo direto por item (com modo de valor, quantidade de parcelas `2–60`, dia do vencimento, data-base auto-calculada em padrões `X/Y`, detecção de parcelas anteriores já quitadas com ou sem juros e trava de segurança de `1.000` lançamentos por importação).
+  - Adicionada barra **Aplicar categoria em lote** (`Preencher vazias` / `Aplicar em todas`) acima da tabela de pré-visualização.
+- **Paginação e filtros sincronizados com o SQL do backend (`src/FinancePanel.tsx`, `src/services/finance.ts`):**
+  - Filtros `Valor líquido mín./máx.` (com debounce de `300ms`) e `Ordenar por` enviados diretamente para `GET /finance/entries`, eliminando páginas incompletas causadas por filtragem pós-paginação em memória.
+  - Versão (`package.json`, `src/version.ts`) e cache PWA (`public/sw.js` → `pfm-shell-v0.23.0`) atualizados.
+
 ## [0.22.0] - 2026-12-13
 
 - **Importação via Planilha `.xlsx` / `.csv` e Fatura Nubank (`src/FinanceImportModal.tsx`, `src/FinancePanel.tsx`, `src/FinancePanel.css`, `src/services/finance.ts`):**
