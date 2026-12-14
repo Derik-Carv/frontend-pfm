@@ -483,29 +483,53 @@ export default function FinancePanel({
     }
   }, [isPersonal, subTab, token])
 
+  const entriesQueryParams = useMemo(
+    () => ({
+      page: entriesPage,
+      limit: entriesLimit,
+      ...(filterType ? { entryType: filterType } : {}),
+      ...(filterStatus ? { status: filterStatus } : {}),
+      ...(filterCategoryId ? { categoryId: filterCategoryId } : {}),
+      ...(filterCostCenterId ? { costCenterId: filterCostCenterId } : {}),
+      ...(filterClientId ? { clientId: filterClientId } : {}),
+      ...(filterDueFrom ? { dueFrom: filterDueFrom } : {}),
+      ...(filterDueTo ? { dueTo: filterDueTo } : {}),
+      ...(filterCompetenceFrom ? { competenceFrom: filterCompetenceFrom } : {}),
+      ...(filterCompetenceTo ? { competenceTo: filterCompetenceTo } : {}),
+      ...(debouncedMinAmountCents !== null ? { minAmountCents: debouncedMinAmountCents } : {}),
+      ...(debouncedMaxAmountCents !== null ? { maxAmountCents: debouncedMaxAmountCents } : {}),
+      ...(filterSort !== 'default' ? { sortBy: filterSort } : {}),
+      ...(filterExcludeIntercompany && !isPersonal ? { excludeIntercompany: true } : {}),
+      ...(!showCancelledEntries && !filterStatus ? { excludeCancelled: true } : {}),
+      ...(debouncedSearch ? { search: debouncedSearch } : {}),
+    }),
+    [
+      debouncedMaxAmountCents,
+      debouncedMinAmountCents,
+      debouncedSearch,
+      entriesLimit,
+      entriesPage,
+      filterCategoryId,
+      filterClientId,
+      filterCompetenceFrom,
+      filterCompetenceTo,
+      filterCostCenterId,
+      filterDueFrom,
+      filterDueTo,
+      filterExcludeIntercompany,
+      filterSort,
+      filterStatus,
+      filterType,
+      isPersonal,
+      showCancelledEntries,
+    ],
+  )
+
   const loadEntries = useCallback(async () => {
     const requestId = ++entriesRequestIdRef.current
     setLoadErrorMessage('')
     try {
-      const res = await listFinancialEntries(token, {
-        page: entriesPage,
-        limit: entriesLimit,
-        ...(filterType ? { entryType: filterType } : {}),
-        ...(filterStatus ? { status: filterStatus } : {}),
-        ...(filterCategoryId ? { categoryId: filterCategoryId } : {}),
-        ...(filterCostCenterId ? { costCenterId: filterCostCenterId } : {}),
-        ...(filterClientId ? { clientId: filterClientId } : {}),
-        ...(filterDueFrom ? { dueFrom: filterDueFrom } : {}),
-        ...(filterDueTo ? { dueTo: filterDueTo } : {}),
-        ...(filterCompetenceFrom ? { competenceFrom: filterCompetenceFrom } : {}),
-        ...(filterCompetenceTo ? { competenceTo: filterCompetenceTo } : {}),
-        ...(debouncedMinAmountCents !== null ? { minAmountCents: debouncedMinAmountCents } : {}),
-        ...(debouncedMaxAmountCents !== null ? { maxAmountCents: debouncedMaxAmountCents } : {}),
-        ...(filterSort !== 'default' ? { sortBy: filterSort } : {}),
-        ...(filterExcludeIntercompany && !isPersonal ? { excludeIntercompany: true } : {}),
-        ...(!showCancelledEntries && !filterStatus ? { excludeCancelled: true } : {}),
-        ...(debouncedSearch ? { search: debouncedSearch } : {}),
-      })
+      const res = await listFinancialEntries(token, entriesQueryParams)
       if (requestId !== entriesRequestIdRef.current) return
       const nextTotalPages = Math.max(1, res.pagination.totalPages)
       if (entriesPage > nextTotalPages) {
@@ -518,28 +542,7 @@ export default function FinancePanel({
       if (requestId !== entriesRequestIdRef.current) return
       handleLoadError(err, 'Não foi possível carregar os títulos financeiros.')
     }
-  }, [
-    debouncedMaxAmountCents,
-    debouncedMinAmountCents,
-    debouncedSearch,
-    entriesLimit,
-    entriesPage,
-    filterCategoryId,
-    filterClientId,
-    filterCompetenceFrom,
-    filterCompetenceTo,
-    filterCostCenterId,
-    filterDueFrom,
-    filterDueTo,
-    filterExcludeIntercompany,
-    filterSort,
-    filterStatus,
-    filterType,
-    handleLoadError,
-    isPersonal,
-    showCancelledEntries,
-    token,
-  ])
+  }, [entriesPage, entriesQueryParams, handleLoadError, token])
 
   useEffect(() => {
     let active = true
@@ -591,22 +594,7 @@ export default function FinancePanel({
   useEffect(() => {
     let active = true
     const requestId = ++entriesRequestIdRef.current
-    void listFinancialEntries(token, {
-      page: entriesPage,
-      limit: entriesLimit,
-      ...(filterType ? { entryType: filterType } : {}),
-      ...(filterStatus ? { status: filterStatus } : {}),
-      ...(filterCategoryId ? { categoryId: filterCategoryId } : {}),
-      ...(filterCostCenterId ? { costCenterId: filterCostCenterId } : {}),
-      ...(filterClientId ? { clientId: filterClientId } : {}),
-      ...(filterDueFrom ? { dueFrom: filterDueFrom } : {}),
-      ...(filterDueTo ? { dueTo: filterDueTo } : {}),
-      ...(filterCompetenceFrom ? { competenceFrom: filterCompetenceFrom } : {}),
-      ...(filterCompetenceTo ? { competenceTo: filterCompetenceTo } : {}),
-      ...(filterExcludeIntercompany && !isPersonal ? { excludeIntercompany: true } : {}),
-      ...(!showCancelledEntries && !filterStatus ? { excludeCancelled: true } : {}),
-      ...(debouncedSearch ? { search: debouncedSearch } : {}),
-    })
+    void listFinancialEntries(token, entriesQueryParams)
       .then((res) => {
         if (!active || requestId !== entriesRequestIdRef.current) return
         const nextTotalPages = Math.max(1, res.pagination.totalPages)
@@ -625,25 +613,7 @@ export default function FinancePanel({
     return () => {
       active = false
     }
-  }, [
-    debouncedSearch,
-    entriesLimit,
-    entriesPage,
-    filterCategoryId,
-    filterClientId,
-    filterCompetenceFrom,
-    filterCompetenceTo,
-    filterCostCenterId,
-    filterDueFrom,
-    filterDueTo,
-    filterExcludeIntercompany,
-    filterStatus,
-    filterType,
-    handleLoadError,
-    isPersonal,
-    showCancelledEntries,
-    token,
-  ])
+  }, [entriesPage, entriesQueryParams, handleLoadError, token])
 
   async function refreshEntryDetail(entryId: string) {
     try {

@@ -2,6 +2,12 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.23.1] - 2026-12-13
+
+- **Hotfix nos filtros de Valor e Ordenação (`src/FinancePanel.tsx`):**
+  - Unificado o objeto `entriesQueryParams` entre `loadEntries` e o `useEffect` de busca reativa automática, corrigindo o envio de `minAmountCents`, `maxAmountCents` e `sortBy` ao digitar ou alternar filtros/ordenação em `GET /finance/entries`.
+  - Versão (`package.json`, `src/version.ts`) e cache PWA (`public/sw.js` → `pfm-shell-v0.23.1`) atualizados.
+
 ## [0.23.0] - 2026-12-13
 
 - **Parcelamento por linha e categoria em lote na Importação (`src/FinanceImportModal.tsx`, `src/FinancePanel.css`, `src/services/finance.ts`):**
