@@ -336,7 +336,7 @@ export const TAB_GUIDES: Record<TabGuideId, TabGuideConfig> = {
         title: 'Contas a Pagar / Receber com Filtros Ricos',
         summary: 'Encontre qualquer lançamento em segundos usando atalhos rápidos, busca e filtros combinados.',
         tools: [
-          'Atalhos rápidos: Vencidos, Vence hoje, Próx. 7 dias, Este mês, A Pagar/Receber em aberto',
+          'Atalhos rápidos: Vencidos, Vence hoje, Próx. 7 dias, Este mês, Próximo mês, Mês anterior, A Pagar/Receber em aberto',
           'Busca em tempo real, período de vencimento e ordenação (valor, vencimento, em aberto)',
           'Filtros avançados: Centro de Custo, Cliente/Fornecedor, Competência, faixa de valor e Intercompany',
         ],

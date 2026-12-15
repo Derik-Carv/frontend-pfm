@@ -139,6 +139,8 @@ function getDatePresets() {
   const plus7 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7)
   const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1)
   const thisMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0)
+  const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+  const nextMonthEnd = new Date(now.getFullYear(), now.getMonth() + 2, 0)
   const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1)
   const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0)
   return {
@@ -146,6 +148,8 @@ function getDatePresets() {
     next7Days: formatLocalDateIso(plus7),
     thisMonthFrom: formatLocalDateIso(thisMonthStart),
     thisMonthTo: formatLocalDateIso(thisMonthEnd),
+    nextMonthFrom: formatLocalDateIso(nextMonthStart),
+    nextMonthTo: formatLocalDateIso(nextMonthEnd),
     lastMonthFrom: formatLocalDateIso(lastMonthStart),
     lastMonthTo: formatLocalDateIso(lastMonthEnd),
   }
@@ -1505,6 +1509,7 @@ export default function FinancePanel({
       | 'today'
       | 'next7'
       | 'thisMonth'
+      | 'nextMonth'
       | 'lastMonth'
       | 'payableOpen'
       | 'receivableOpen',
@@ -1533,6 +1538,11 @@ export default function FinancePanel({
     if (preset === 'thisMonth') {
       setFilterDueFrom(datePresets.thisMonthFrom)
       setFilterDueTo(datePresets.thisMonthTo)
+      return
+    }
+    if (preset === 'nextMonth') {
+      setFilterDueFrom(datePresets.nextMonthFrom)
+      setFilterDueTo(datePresets.nextMonthTo)
       return
     }
     if (preset === 'lastMonth') {
@@ -1569,6 +1579,7 @@ export default function FinancePanel({
   const isPresetTodayActive = filterDueFrom === datePresets.today && filterDueTo === datePresets.today && !filterType && !filterStatus
   const isPresetNext7Active = filterDueFrom === datePresets.today && filterDueTo === datePresets.next7Days && !filterType && !filterStatus
   const isPresetThisMonthActive = filterDueFrom === datePresets.thisMonthFrom && filterDueTo === datePresets.thisMonthTo && !filterType && !filterStatus
+  const isPresetNextMonthActive = filterDueFrom === datePresets.nextMonthFrom && filterDueTo === datePresets.nextMonthTo && !filterType && !filterStatus
   const isPresetLastMonthActive = filterDueFrom === datePresets.lastMonthFrom && filterDueTo === datePresets.lastMonthTo && !filterType && !filterStatus
   const isPresetPayableOpenActive = filterType === 'payable' && filterStatus === 'pending' && !filterDueFrom && !filterDueTo
   const isPresetReceivableOpenActive = filterType === 'receivable' && filterStatus === 'pending' && !filterDueFrom && !filterDueTo
@@ -1831,6 +1842,13 @@ export default function FinancePanel({
               type="button"
             >
               Este mês
+            </button>
+            <button
+              className={`fin-quick-pill ${isPresetNextMonthActive ? 'is-active' : ''}`}
+              onClick={() => applyQuickPreset('nextMonth')}
+              type="button"
+            >
+              Próximo mês
             </button>
             <button
               className={`fin-quick-pill ${isPresetLastMonthActive ? 'is-active' : ''}`}

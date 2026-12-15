@@ -2,6 +2,13 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.23.2] - 2026-12-14
+
+- **Atalho rápido "Próximo mês" em Contas a Pagar / Receber (`src/FinancePanel.tsx`, `src/data/tabGuides.ts`):**
+  - Adicionado o preset `nextMonth` em `getDatePresets()`, `applyQuickPreset()` e nos botões de atalhos rápidos (`Próximo mês`), preenchendo automaticamente do 1º ao último dia do mês seguinte (com suporte a virada de ano e anos bissextos).
+  - Atualizado o guia da aba Financeiro (`src/data/tabGuides.ts`) com o novo atalho.
+  - Versão (`package.json`, `src/version.ts`) e cache PWA (`public/sw.js` → `pfm-shell-v0.23.2`) atualizados.
+
 ## [0.23.1] - 2026-12-13
 
 - **Hotfix nos filtros de Valor e Ordenação (`src/FinancePanel.tsx`):**
