@@ -2,6 +2,14 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.24.0] - 2026-12-14
+
+- **Seletor pesquisável e agrupado de Tipos de NF (`src/NfTypeCombobox.tsx`, `src/NfPanel.tsx`, `src/NfPanel.css`):**
+  - Substituído o `<select>` nativo de Tipo de NF por um combobox pesquisável (busca sem acento e case-insensitive), com abas rápidas por grupo fiscal (`NFS-e`, `NF-e`, `Varejo`, `Transp.`, `Util.`, `Outros`), cabeçalhos agrupados, navegação por teclado e layout responsivo.
+- **Totais reais do filtro no Painel Financeiro (`src/FinancePanel.tsx`, `src/services/finance.ts`):**
+  - Exibição de `Total Líquido (filtro)` e `Em Aberto (filtro)` consumindo `summary` agregado no SQL de `GET /finance/entries` (com fallback seguro), refletindo o total completo independente da paginação.
+  - Versão (`package.json`, `src/version.ts`) e cache PWA (`public/sw.js` → `pfm-shell-v0.24.0`) atualizados.
+
 ## [0.23.2] - 2026-12-14
 
 - **Atalho rápido "Próximo mês" em Contas a Pagar / Receber (`src/FinancePanel.tsx`, `src/data/tabGuides.ts`):**

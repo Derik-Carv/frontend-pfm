@@ -274,6 +274,10 @@ export default function FinancePanel({
   const [entriesLimit, setEntriesLimit] = useState<15 | 25 | 50 | 100>(15)
   const [entriesTotalPages, setEntriesTotalPages] = useState(1)
   const [entriesTotal, setEntriesTotal] = useState(0)
+  const [entriesSummary, setEntriesSummary] = useState<{
+    totalNetCents: number
+    totalOpenCents: number
+  } | null>(null)
   const [filterType, setFilterType] = useState<'' | EntryType>('')
   const [filterStatus, setFilterStatus] = useState<'' | EntryStatus>('')
   const [filterCategoryId, setFilterCategoryId] = useState('')
@@ -542,6 +546,7 @@ export default function FinancePanel({
       setEntries(res.entries)
       setEntriesTotalPages(res.pagination.totalPages)
       setEntriesTotal(res.pagination.total)
+      setEntriesSummary(res.summary ?? null)
     } catch (err) {
       if (requestId !== entriesRequestIdRef.current) return
       handleLoadError(err, 'Não foi possível carregar os títulos financeiros.')
@@ -608,6 +613,7 @@ export default function FinancePanel({
         setEntries(res.entries)
         setEntriesTotalPages(res.pagination.totalPages)
         setEntriesTotal(res.pagination.total)
+        setEntriesSummary(res.summary ?? null)
         setLoadErrorMessage('')
       })
       .catch((err) => {
@@ -1295,6 +1301,8 @@ export default function FinancePanel({
     () => displayedEntries.reduce((acc, item) => acc + item.remainingAmountCents, 0),
     [displayedEntries],
   )
+  const summaryNetTotalCents = entriesSummary?.totalNetCents ?? displayedNetTotalCents
+  const summaryOpenTotalCents = entriesSummary?.totalOpenCents ?? displayedOpenTotalCents
 
   const advancedFilterCount = useMemo(() => {
     let count = 0
@@ -2125,12 +2133,12 @@ export default function FinancePanel({
               </strong>
             </div>
             <div className="fin-summary-pill">
-              <span>Total Líquido (listados)</span>
-              <strong>{formatCentsBRL(displayedNetTotalCents)}</strong>
+              <span>Total Líquido (filtro)</span>
+              <strong>{formatCentsBRL(summaryNetTotalCents)}</strong>
             </div>
             <div className="fin-summary-pill">
-              <span>Em Aberto (listados)</span>
-              <strong>{formatCentsBRL(displayedOpenTotalCents)}</strong>
+              <span>Em Aberto (filtro)</span>
+              <strong>{formatCentsBRL(summaryOpenTotalCents)}</strong>
             </div>
           </div>
 

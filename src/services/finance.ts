@@ -430,6 +430,7 @@ export function listFinancialEntries(
     message: string
     entries: FinancialEntry[]
     pagination: { page: number; limit: number; total: number; totalPages: number }
+    summary?: { totalNetCents: number; totalOpenCents: number }
   }>(`/finance/entries?${qs.toString()}`, {
     headers: { Authorization: `Bearer ${token}` },
   })
