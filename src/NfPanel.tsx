@@ -743,7 +743,7 @@ function NfPanel({ token, role, onLogout }: NfPanelProps) {
           </div>
           {pdfParseMessage && <p className={`nf-pdf-status is-${pdfParseState}`} role="status" aria-live="polite">{pdfParseMessage}</p>}
           {servicesLoadError && selectedClientId && <p className="nf-service-error" role="status">{servicesLoadError}</p>}
-          <p className="management-hint">O PDF é lido localmente no navegador. Os campos preenchidos automaticamente continuam editáveis. O backend compara número, chave, data e valor com o PDF; envie um PDF digital com texto selecionável. A movimentação é opcional e não será enviada.</p>
+          <p className="management-hint">O PDF é lido localmente no navegador (suporte a NFS-e, NF-e/DANFE, CT-e/DACTE e NFC-e). Os campos preenchidos automaticamente continuam editáveis. O backend valida número, chave, data e valor com o PDF; envie um PDF digital com texto selecionável. A movimentação é opcional e não será enviada.</p>
           <div className="management-form-actions"><button className="management-secondary" onClick={closeCreateForm} type="button">Cancelar</button><button className="management-primary" disabled={isSaving || pdfParseState === 'reading' || pdfParseState === 'error' || isLoadingClients || isLoadingTypes || isLoadingServices || !types.length || !selectedTypeId || !formClients.some((client) => client.active) || !services.length} type="submit">{pdfParseState === 'reading' ? 'Lendo PDF...' : isSaving ? 'Validando e enviando...' : 'Enviar nota fiscal'}</button></div>
         </form>
       )}

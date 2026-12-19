@@ -2,6 +2,17 @@
 
 Registro das versões do **frontend-pfm**, unificado com a linha evolutiva do sistema **PFM**.
 
+## [0.24.1] - 2026-12-19
+
+- **Segurança & Dependências (`package.json`, `bun.lock`):**
+  - Atualizados `vite` (`8.3.3 → 8.3.7`, correção crítica `GHSA-p4f5-76q4-ffq7`), `cross-spawn` (`7.0.6 → 7.1.1`) e `semver` (`6.3.1 → 6.3.2`, `7.8.5 → 7.8.6`).
+- **Leitura local de PDF multi-documento (`src/services/nfPdf.ts`, `src/NfPanel.tsx`):**
+  - Extração automática ampliada para NFS-e Nacional, NF-e (DANFE), CT-e (DACTE), NFC-e (DANFC-e), NF3e e NFCom, normalizando chaves com espaços, números com zeros à esquerda e valores BRL.
+- **Modularização & Higiene do Repositório (`src/finance/`, `.gitignore`):**
+  - Extraídos `src/finance/financeHelpers.ts` e `src/finance/FinanceCashflowSection.tsx` a partir de `src/FinancePanel.tsx`.
+  - Documentação interna movida para `docs/` ignorada no `.gitignore` (mantendo apenas `README.md` e `CHANGELOG.md` no repositório).
+  - Versão (`package.json`, `src/version.ts`) e cache PWA (`public/sw.js` → `pfm-shell-v0.24.1`) atualizados.
+
 ## [0.24.0] - 2026-12-14
 
 - **Seletor pesquisável e agrupado de Tipos de NF (`src/NfTypeCombobox.tsx`, `src/NfPanel.tsx`, `src/NfPanel.css`):**

@@ -1,7 +1,7 @@
 {
   "name": "frontend-pfm",
   "private": true,
-  "version": "0.24.0",
+  "version": "0.24.1",
   "author": "Renan Miranda (https://github.com/renanbmiranda)",
   "type": "module",
   "scripts": {
@@ -29,6 +29,6 @@
     "globals": "^17.12.0",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.69.0",
-    "vite": "^8.3.0"
+    "vite": "^8.3.7"
   }
 }

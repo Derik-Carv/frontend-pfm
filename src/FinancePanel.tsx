@@ -4,6 +4,19 @@ import { updateMyCompanySettings } from './services/companies'
 import { notifyError, notifySuccess, notifyWarning } from './services/toast'
 import BoletoReminderModal from './BoletoReminderModal'
 import FinanceImportModal from './FinanceImportModal'
+import { FinanceCashflowSection } from './finance/FinanceCashflowSection'
+import {
+  ACCOUNT_TYPE_LABELS,
+  CATEGORY_KIND_LABELS,
+  ENTRY_SORT_LABELS,
+  PAYMENT_METHOD_LABELS,
+  STATUS_LABELS,
+  centsToInputValue,
+  getDatePresets,
+  getMonthBounds,
+  parseOptionalCents,
+  type EntrySortOption,
+} from './finance/financeHelpers'
 import { TabGuideButton } from './TabGuideModal'
 import {
   cancelFinancialEntry,
@@ -29,7 +42,6 @@ import {
   settleFinancialEntry,
   updateFinancialAccount,
   type AccountType,
-  type AgingBucket,
   type AgingReport,
   type CashflowReport,
   type CategoryKind,
@@ -71,158 +83,6 @@ type NfOption = {
   totalValue: string
   servicesId: string
   active: boolean
-}
-
-const STATUS_LABELS: Record<EntryStatus, string> = {
-  draft: 'Rascunho',
-  pending: 'Em aberto',
-  partially_paid: 'Parcial',
-  paid: 'Liquidado',
-  overdue: 'Vencido',
-  cancelled: 'Cancelado',
-}
-
-const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  pix: 'PIX',
-  boleto: 'Boleto',
-  bank_transfer: 'Transferência (TED/DOC)',
-  credit_card: 'Cartão de Crédito',
-  debit_card: 'Cartão de Débito',
-  cash: 'Dinheiro',
-  other: 'Outro',
-}
-
-const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
-  checking: 'Conta Corrente',
-  savings: 'Poupança',
-  cash: 'Caixa Físico',
-  gateway: 'Carteira / Gateway',
-  credit_card: 'Cartão Corporativo',
-}
-
-const CATEGORY_KIND_LABELS: Record<CategoryKind, string> = {
-  revenue: 'Receita',
-  deduction: 'Dedução / Imposto',
-  direct_cost: 'Custo Direto',
-  operating_expense: 'Despesa Operacional',
-  financial_result: 'Resultado Financeiro',
-  transfer: 'Transferência',
-}
-
-type EntrySortOption =
-  | 'default'
-  | 'due_asc'
-  | 'due_desc'
-  | 'amount_desc'
-  | 'amount_asc'
-  | 'open_desc'
-
-const ENTRY_SORT_LABELS: Record<EntrySortOption, string> = {
-  default: 'Padrão (mais recentes)',
-  due_asc: 'Vencimento mais próximo',
-  due_desc: 'Vencimento mais distante',
-  amount_desc: 'Maior valor líquido',
-  amount_asc: 'Menor valor líquido',
-  open_desc: 'Maior saldo em aberto',
-}
-
-function formatLocalDateIso(date: Date): string {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
-
-function getDatePresets() {
-  const now = new Date()
-  const today = formatLocalDateIso(now)
-  const plus7 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7)
-  const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1)
-  const thisMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0)
-  const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1)
-  const nextMonthEnd = new Date(now.getFullYear(), now.getMonth() + 2, 0)
-  const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-  const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0)
-  return {
-    today,
-    next7Days: formatLocalDateIso(plus7),
-    thisMonthFrom: formatLocalDateIso(thisMonthStart),
-    thisMonthTo: formatLocalDateIso(thisMonthEnd),
-    nextMonthFrom: formatLocalDateIso(nextMonthStart),
-    nextMonthTo: formatLocalDateIso(nextMonthEnd),
-    lastMonthFrom: formatLocalDateIso(lastMonthStart),
-    lastMonthTo: formatLocalDateIso(lastMonthEnd),
-  }
-}
-
-function getMonthBounds() {
-  const presets = getDatePresets()
-  return {
-    today: presets.today,
-    from: presets.thisMonthFrom,
-    to: presets.thisMonthTo,
-  }
-}
-
-function parseOptionalCents(raw: string): number | null {
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  try {
-    return parseCurrencyInputToCents(trimmed)
-  } catch {
-    return null
-  }
-}
-
-function centsToInputValue(cents: number): string {
-  return (cents / 100).toFixed(2).replace('.', ',')
-}
-
-function AgingCard({ title, bucket }: { title: string; bucket: AgingBucket }) {
-  const maxVal = Math.max(
-    bucket.upcomingCents,
-    bucket.overdue1to15Cents,
-    bucket.overdue16to30Cents,
-    bucket.overdue31to60Cents,
-    bucket.overdue61PlusCents,
-    1,
-  )
-  const rows: Array<{ label: string; value: number; overdue: boolean }> = [
-    { label: 'A vencer', value: bucket.upcomingCents, overdue: false },
-    { label: '1–15d atraso', value: bucket.overdue1to15Cents, overdue: true },
-    { label: '16–30d atraso', value: bucket.overdue16to30Cents, overdue: true },
-    { label: '31–60d atraso', value: bucket.overdue31to60Cents, overdue: true },
-    { label: '> 60d atraso', value: bucket.overdue61PlusCents, overdue: true },
-  ]
-
-  return (
-    <article className="fin-panel">
-      <div className="fin-card-top">
-        <h3>{title}</h3>
-        <span className="fin-badge">
-          Inadimplência: {(bucket.delinquencyRateBps / 100).toFixed(2)}% ({bucket.overdueCount}/{bucket.openCount})
-        </span>
-      </div>
-      <div className="fin-aging-bars">
-        {rows.map((r) => (
-          <div className="fin-aging-row" key={r.label}>
-            <span>{r.label}</span>
-            <div className="fin-aging-track">
-              <div
-                className={`fin-aging-fill ${r.overdue ? 'is-overdue' : ''}`}
-                style={{ width: `${Math.round((r.value / maxVal) * 100)}%` }}
-              />
-            </div>
-            <strong>{formatCentsBRL(r.value)}</strong>
-          </div>
-        ))}
-      </div>
-      <p style={{ margin: '12px 0 0', fontSize: 12, color: 'var(--muted)' }}>
-        Total em aberto: <strong>{formatCentsBRL(bucket.totalOpenCents)}</strong> · Total vencido:{' '}
-        <strong>{formatCentsBRL(bucket.totalOverdueCents)}</strong>
-      </p>
-    </article>
-  )
 }
 
 const setError = (msg: string) => {
@@ -1674,99 +1534,16 @@ export default function FinancePanel({
       </nav>
 
       {subTab === 'summary' && (
-        <>
-          <div className="fin-kpi-grid">
-            <article className="fin-kpi-card">
-              <small>Saldo Atual em Contas</small>
-              <strong>{formatCentsBRL(cashflow?.summary.currentAccountsBalanceCents ?? totalBalanceCents)}</strong>
-              <span>{accounts.filter((a) => a.active).length} conta(s) ativa(s)</span>
-            </article>
-            <article className="fin-kpi-card is-positive">
-              <small>Entradas Realizadas</small>
-              <strong>{formatCentsBRL(cashflow?.summary.realizedInflowCents ?? 0)}</strong>
-              <span>Previsto no período: {formatCentsBRL(cashflow?.summary.projectedInflowCents ?? 0)}</span>
-            </article>
-            <article className="fin-kpi-card is-negative">
-              <small>Saídas Realizadas</small>
-              <strong>{formatCentsBRL(cashflow?.summary.realizedOutflowCents ?? 0)}</strong>
-              <span>Previsto no período: {formatCentsBRL(cashflow?.summary.projectedOutflowCents ?? 0)}</span>
-            </article>
-            <article
-              className={`fin-kpi-card ${(cashflow?.summary.realizedNetCents ?? 0) >= 0 ? 'is-positive' : 'is-negative'}`}
-            >
-              <small>Resultado Realizado</small>
-              <strong>{formatCentsBRL(cashflow?.summary.realizedNetCents ?? 0)}</strong>
-              <span>
-                Atrasados anteriores: +{formatCentsBRL(cashflow?.summary.overdueReceivablePriorCents ?? 0)} / -
-                {formatCentsBRL(cashflow?.summary.overduePayablePriorCents ?? 0)}
-              </span>
-            </article>
-          </div>
-
-          <section className="fin-panel is-accent">
-            <div className="fin-section-heading">
-              <h3>Fluxo de Caixa Diário</h3>
-              <div className="fin-actions-row" style={{ marginTop: 0 }}>
-                <label style={{ fontSize: 12 }}>
-                  De{' '}
-                  <input
-                    onChange={(e) => setCashflowFrom(e.target.value)}
-                    type="date"
-                    value={cashflowFrom}
-                  />
-                </label>
-                <label style={{ fontSize: 12 }}>
-                  Até{' '}
-                  <input
-                    onChange={(e) => setCashflowTo(e.target.value)}
-                    type="date"
-                    value={cashflowTo}
-                  />
-                </label>
-              </div>
-            </div>
-
-            {cashflow && cashflow.series.length > 0 ? (
-              <div className="fin-table-wrap">
-                <table className="fin-table">
-                  <thead>
-                    <tr>
-                      <th>Data</th>
-                      <th>Entrada Realizada</th>
-                      <th>Saída Realizada</th>
-                      <th>Entrada Prevista</th>
-                      <th>Saída Prevista</th>
-                      <th>Saldo do Dia</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {cashflow.series.map((item) => (
-                      <tr key={item.date}>
-                        <td>{formatDateBR(item.date)}</td>
-                        <td>{formatCentsBRL(item.realizedInflowCents)}</td>
-                        <td>{formatCentsBRL(item.realizedOutflowCents)}</td>
-                        <td>{formatCentsBRL(item.projectedInflowCents)}</td>
-                        <td>{formatCentsBRL(item.projectedOutflowCents)}</td>
-                        <td><strong>{formatCentsBRL(item.netCents)}</strong></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p style={{ margin: '14px 0 0', color: 'var(--muted)', fontSize: 13 }}>
-                Nenhuma movimentação realizada ou prevista nesta janela.
-              </p>
-            )}
-          </section>
-
-          {aging && (
-            <div className="fin-grid-2">
-              <AgingCard bucket={aging.receivable} title="Aging — Contas a Receber" />
-              <AgingCard bucket={aging.payable} title="Aging — Contas a Pagar" />
-            </div>
-          )}
-        </>
+        <FinanceCashflowSection
+          activeAccountsCount={accounts.filter((a) => a.active).length}
+          aging={aging}
+          cashflow={cashflow}
+          cashflowFrom={cashflowFrom}
+          cashflowTo={cashflowTo}
+          onCashflowFromChange={setCashflowFrom}
+          onCashflowToChange={setCashflowTo}
+          totalBalanceCents={totalBalanceCents}
+        />
       )}
 
       {subTab === 'entries' && (
